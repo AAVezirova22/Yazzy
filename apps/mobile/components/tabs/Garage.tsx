@@ -1,6 +1,6 @@
 import {memo,useMemo,useState} from 'react';
 import * as Clipboard from 'expo-clipboard';
-import {ActivityIndicator,RefreshControl,StyleSheet,Text,useWindowDimensions,View} from 'react-native';
+import {ActivityIndicator,Pressable,RefreshControl,StyleSheet,Text,useWindowDimensions,View} from 'react-native';
 import Animated,{Extrapolation,interpolate,useAnimatedScrollHandler,useAnimatedStyle,useReducedMotion,useSharedValue} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Updater} from '../Updater';
@@ -10,6 +10,7 @@ import {haptic,PressableScale} from '../motion';
 import {RouteArt,WeekBars} from '../art';
 import {LightSurface} from '../LightSurface';
 import {CarImage} from '../CarImage';
+import type {Alert as WeatherAlert} from '../weather';
 import type {VinModel} from '../vinCar';
 import {distance,minutes} from '../TripDetail';
 import {ago,carLine,clock,fmt,greeting,lastWeek,latest,routeOf,smoothDriving,weekday} from '../format';
@@ -19,7 +20,7 @@ import {locale,t,tp} from '../i18n';
 
 type Props={vehicle:any;car:Car|null;refreshing:boolean;busy:boolean;offline:string;recorder:{label:string;live:boolean;recording:boolean};padBottom:number;
  onRefresh:()=>void;onSwitch:()=>void;onGo:(view:string)=>void;onOpenTrip:(t:any)=>void;
- carInfo:{label:string;kind:Kind|null;mil?:boolean;codes:number;read:boolean;hasVin:boolean;maker?:string|null;vin?:string|null;odometerKm?:number|null;fuelPct?:number|null;readingsAt?:number|null};onOpenCar:()=>void;vinModel?:VinModel|null;onSetYear:()=>void;onEnterVin:()=>void;onPickModel:()=>void;business:number;onBusiness:()=>void;onLook:()=>void};
+ carInfo:{label:string;kind:Kind|null;mil?:boolean;codes:number;read:boolean;hasVin:boolean;maker?:string|null;vin?:string|null;odometerKm?:number|null;fuelPct?:number|null;readingsAt?:number|null};onOpenCar:()=>void;vinModel?:VinModel|null;onSetYear:()=>void;onEnterVin:()=>void;onPickModel:()=>void;business:number;onBusiness:()=>void;onLook:()=>void;weather:WeatherAlert[];onDismissWeather:(id:string)=>void};
 
 /**
  * Home. A realistic, illustrative car sits on a light studio wash with square quick actions; as you scroll, the
@@ -27,7 +28,7 @@ type Props={vehicle:any;car:Car|null;refreshing:boolean;busy:boolean;offline:str
  * dropped with Reduce Motion). Below: live status
  * tiles, the last trip, smooth driving and reminders, each one card you can read at a glance.
  */
-export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offline,recorder,padBottom,onRefresh,onSwitch,onGo,onOpenTrip,carInfo,onOpenCar,vinModel,onSetYear,onEnterVin,onPickModel,business,onBusiness,onLook}:Props){
+export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offline,recorder,padBottom,onRefresh,onSwitch,onGo,onOpenTrip,carInfo,onOpenCar,vinModel,onSetYear,onEnterVin,onPickModel,business,onBusiness,onLook,weather,onDismissWeather}:Props){
  const insets=useSafeAreaInsets(),{width}=useWindowDimensions(),carWidth=Math.min(width-24,430),reduced=useReducedMotion();
  const lastTrip=latest(car?.trips,'startAt'),lastService=latest(car?.service,'observedAt'),findingCount=car?.findings?.length??0;
  const week=useMemo(()=>lastWeek(car?.trips),[car?.trips]),weekKm=week.reduce((a,b)=>a+b,0),fuel=car?.fuel;
@@ -86,6 +87,11 @@ export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offl
   <View style={s.sheet}>
    {offline?<Notice icon="cloud-offline-outline" tone="warn">{offline} Showing what was saved on this phone.</Notice>:null}
    <Updater/>
+   {weather.slice(0,2).map(a=><View key={a.id} style={s.weather}>
+    <Icon name={a.kind==='heat'?'sunny':a.kind==='storm'?'thunderstorm':'snow'} size={18} color={a.kind==='heat'?c.amber:c.blue}/>
+    <View style={{flex:1}}><Text style={s.weatherTitle}>{a.title}</Text><Text style={s.weatherBody}>{a.body}</Text></View>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={10} onPress={()=>onDismissWeather(a.id)}><Icon name="close" size={16} color={c.muted}/></Pressable>
+   </View>)}
    {business?<ListRow icon="briefcase" title={t('Business dashboard')} caption={tp(business,'{n} business car','{n} business cars')+' · '+t('live locations, kilometres')} onPress={onBusiness}/>:null}
    {!vehicle?<View style={ui.card}>
     <Text style={ui.title}>{t('No vehicle yet')}</Text>
@@ -163,6 +169,9 @@ function CarReadings({odometerKm,fuelPct,avgUse,vin}:{odometerKm:number|null;fue
 }
 
 const s=StyleSheet.create({
+ weather:{flexDirection:'row',alignItems:'flex-start',gap:10,backgroundColor:c.blue50,borderRadius:radius.md,paddingVertical:10,paddingHorizontal:12,marginBottom:10},
+ weatherTitle:{fontFamily:F[700],fontSize:13.5,color:c.ink},
+ weatherBody:{fontFamily:F[500],fontSize:12.5,lineHeight:17,color:c.ink2,marginTop:2},
  readings:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',columnGap:8,marginTop:3},
  reading:{fontFamily:F[500],fontSize:12.5,color:c.muted,fontVariant:['tabular-nums']},
  vin:{flexDirection:'row',alignItems:'center',gap:4},

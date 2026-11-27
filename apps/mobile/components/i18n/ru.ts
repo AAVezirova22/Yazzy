@@ -951,6 +951,19 @@ export const RU:Record<string,string>={
  "Evaporative emission pressure sensor intermittent":"Датчик давления в системе улавливания паров: прерывистый сигнал",
  "Idle control system circuit low":"Цепь системы холостого хода: низкий уровень",
  "Idle control system circuit high":"Цепь системы холостого хода: высокий уровень",
+ "Expect ice on the windscreen and roads. Leave a few minutes to defrost.":"Ожидается лёд на стекле и дорогах. Оставьте несколько минут на разморозку.",
+ "Freezing, snow, storms and heat where your car is, the evening before.":"Мороз, снег, грозы и жара там, где стоит автомобиль, накануне вечером.",
+ "Gusts up to {g} km/h. Avoid parking under trees.":"Порывы до {g} км/ч. Не паркуйтесь под деревьями.",
+ "Notifications":"Уведомления",
+ "Park in the shade if you can and keep an eye on the coolant temperature.":"По возможности паркуйтесь в тени и следите за температурой охлаждающей жидкости.",
+ "Tomorrow":"Завтра",
+ "Up to {cm} cm of snow and {min} at night. Leave time to clear the car and drive gently.":"До {cm} см снега и {min} ночью. Оставьте время очистить машину и ведите аккуратно.",
+ "Weather alerts":"Погодные предупреждения",
+ "Your battery last read {v} V with the engine off; a cold start can be harder on it.":"Аккумулятор в последний раз показал {v} В при выключенном двигателе; холодный пуск может даться ему тяжелее.",
+ "{when}: freezing, down to {min}":"{when}: мороз, до {min}",
+ "{when}: heat, up to {max}":"{when}: жара, до {max}",
+ "{when}: snow":"{when}: снег",
+ "{when}: thunderstorms":"{when}: грозы",
 };
 
 /** Counted texts: [one (1, 21…), few (2–4, 22…), many (5–20, 0…)]. */

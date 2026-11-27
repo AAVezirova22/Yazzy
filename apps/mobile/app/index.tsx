@@ -14,6 +14,8 @@ import {canUnlock,Lock,Welcome} from '../components/AccountGate';
 import {BusinessDashboard} from '../components/BusinessDashboard';
 import {CarLook} from '../components/CarLook';
 import {loadLooks} from '../components/lookStore';
+import {loadWeather,saveWeather,type Alert as WeatherAlert} from '../components/weather';
+import {checkWeather,ensureWeatherAlerts} from '../components/weatherTask';
 import {GarageTab} from '../components/tabs/Garage';
 import {TripsTab} from '../components/tabs/Trips';
 import {HealthTab} from '../components/tabs/Health';
@@ -40,7 +42,7 @@ const quiet=(message:string)=>/[.!?]$/.test(message)?message:t("Couldn't refresh
 export default function App(){
  const insets=useSafeAreaInsets(),lang=useLang();
  // undefined while the saved connection is read (a few milliseconds, no network), null when this phone never connected.
- const [mode,setMode]=useState<'account'|'oidc'|null|undefined>(undefined),[locked,setLocked]=useState(false),[welcome,setWelcome]=useState(false),[businessOpen,setBusinessOpen]=useState(false),[lookOpen,setLookOpen]=useState(false),[session,setSession]=useState(0),[api,setApi]=useState(server.api);
+ const [mode,setMode]=useState<'account'|'oidc'|null|undefined>(undefined),[locked,setLocked]=useState(false),[welcome,setWelcome]=useState(false),[businessOpen,setBusinessOpen]=useState(false),[lookOpen,setLookOpen]=useState(false),[weather,setWeather]=useState<WeatherAlert[]>([]),[session,setSession]=useState(0),[api,setApi]=useState(server.api);
  const [vehicles,setVehicles]=useState<any[]>([]),[selected,setSelected]=useState(''),[car,setCar]=useState<Car|null>(null);
  const [refreshing,setRefreshing]=useState(false),[pulling,setPulling]=useState(false),[offline,setOffline]=useState('');
  const [tab,setTab]=useState<TabKey>('Home'),[visited,setVisited]=useState<TabKey[]>(['Home']);
@@ -326,6 +328,21 @@ export default function App(){
  const openCar=useCallback(()=>setCarOpen(true),[]);
  // The car's last spot; keyed on the parked fix itself because the report object changes with every live reading.
  const spot=useMemo(()=>carSpot(report,car?.trips),[report?.parked?.latitude,report?.parked?.longitude,report?.parked?.at,car?.trips]);
+ // Weather alerts (issue #88): the forecast where the car is, with its last battery reading as context.
+ useEffect(()=>{
+  if(!mode)return;
+  let live=true;
+  void(async()=>{
+   const fix=spot||await Recorder.lastLocation().catch(()=>null);
+   const place=fix?{latitude:fix.latitude,longitude:fix.longitude}:(await loadWeather()).context?.place||null;
+   await saveWeather({context:{place,carName:vehicles.find(v=>v.id===selected)?.name||null,batteryV:report?.batteryVoltage??null,batteryAt:report?.readAt??null}});
+   await ensureWeatherAlerts();
+   const [alerts,saved]=await Promise.all([checkWeather().catch(()=>[] as WeatherAlert[]),loadWeather()]);
+   if(live)setWeather(saved.enabled?alerts.filter(a=>!saved.dismissed.includes(a.id)):[]);
+  })();
+  return()=>{live=false;};
+ },[mode,selected,spot?.latitude,spot?.longitude,report?.batteryVoltage]);
+ const dismissWeather=useCallback((id:string)=>{setWeather(w=>w.filter(a=>a.id!==id));void loadWeather().then(s=>saveWeather({dismissed:[...s.dismissed,id]}));},[]);
  const carInfo=useMemo(()=>{const type=detect(report);return {label:type.label,kind:type.kind,mil:report?.mil,codes:(report?.stored||[]).length,read:!!report?.readAt,hasVin:!!report?.vin,maker:makerFromVin(report?.vin),
   vin:report?.vin||null,odometerKm:report?.signals?.ODOMETER??report?.odometerKm??null,fuelPct:report?.signals?.FUEL_LEVEL??null,readingsAt:report?.signalsAt??report?.readAt??null};},[report,lang]);
 
@@ -339,11 +356,11 @@ export default function App(){
  const business=vehicles.filter(v=>v.category==='BUSINESS').length;
  const vehicle=vehicles.find(v=>v.id===selected),navBottom=Math.max(insets.bottom,10)+8,padBottom=navBottom+NAV_HEIGHT+28;
  const page=(key:TabKey)=>{switch(key){
-  case 'Home':return <GarageTab vehicle={vehicle} car={car} refreshing={pulling} busy={refreshing} offline={offline} recorder={recorder} padBottom={padBottom} onRefresh={pullToRefresh} onSwitch={openGarage} onGo={go} onOpenTrip={setTripView} carInfo={carInfo} onOpenCar={openCar} vinModel={report?.vinModel} onSetYear={pickYear} onEnterVin={enterVin} onPickModel={pickModel} business={business} onBusiness={openBusiness} onLook={openLook}/>;
+  case 'Home':return <GarageTab vehicle={vehicle} car={car} refreshing={pulling} busy={refreshing} offline={offline} recorder={recorder} padBottom={padBottom} onRefresh={pullToRefresh} onSwitch={openGarage} onGo={go} onOpenTrip={setTripView} carInfo={carInfo} onOpenCar={openCar} vinModel={report?.vinModel} onSetYear={pickYear} onEnterVin={enterVin} onPickModel={pickModel} business={business} onBusiness={openBusiness} onLook={openLook} weather={weather} onDismissWeather={dismissWeather}/>;
   case 'Trips':return <TripsTab vehicle={vehicle} trips={car?.trips??null} spot={spot} live={snapshot.connected&&recorderVehicle===selected} refreshing={pulling} busy={refreshing} offline={offline} padBottom={padBottom} onRefresh={pullToRefresh} onOpenTrip={setTripView} onRebuild={rebuildNow}/>;
   case 'Health':return <HealthTab vehicle={vehicle} report={report} onOpenCar={openCar} findings={car?.findings??null} service={car?.service??null} workOrders={car?.workOrders??null} trips={car?.trips??null} obdKm={carInfo.odometerKm} vinModel={report?.vinModel} view={healthView} refreshing={pulling} busy={refreshing} offline={offline} padBottom={padBottom} onView={go} onRefresh={pullToRefresh} onSaveService={saveService} onDeleteService={deleteService} onWorkOrder={setWorkOrder}/>;
   case 'Drive':return <DriveTab vehicle={vehicle} selected={selected} api={api} snapshot={snapshot} view={driveView} padBottom={padBottom} onView={go} refreshSnapshot={refreshSnapshot}/>;
-  case 'More':return <MoreTab vehicle={vehicle} vehicleCount={vehicles.length} selected={selected} api={api} padBottom={padBottom} onVehicles={openGarage} onCar={openCar} onConnected={boot} onDisconnected={disconnected} onSignOut={signOut} business={business} onBusiness={openBusiness} onSaveDocuments={saveDocuments} onTask={taskCreated} onShowTask={showService}/>;
+  case 'More':return <MoreTab vehicle={vehicle} vehicleCount={vehicles.length} selected={selected} api={api} padBottom={padBottom} onVehicles={openGarage} onCar={openCar} onConnected={boot} onDisconnected={disconnected} onSignOut={signOut} business={business} onBusiness={openBusiness} onSaveDocuments={saveDocuments} onWeatherChanged={()=>setWeather([])} onTask={taskCreated} onShowTask={showService}/>;
  }};
 
  return <View key={lang} style={s.screen}>

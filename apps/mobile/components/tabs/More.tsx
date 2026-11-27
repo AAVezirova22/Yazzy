@@ -1,23 +1,26 @@
-import {memo,useState,type ReactNode} from 'react';
-import {Alert,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {memo,useEffect,useState,type ReactNode} from 'react';
+import {Alert,ScrollView,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import {c,F,radius,ui} from '../theme';
 import {Button,Group,Icon,ListRow,Notice,ScreenHeader,Section,useAction} from '../kit';
 import {PressableScale} from '../motion';
 import {CarDocuments} from '../CarDocuments';
+import {loadWeather} from '../weather';
+import {setWeatherAlerts} from '../weatherTask';
 import type {Documents} from '../carChecks';
 import {server} from '../server';
 import {LANGS,setLang,t,tp,useLang} from '../i18n';
 
 type Props={vehicle:any;vehicleCount:number;selected:string;api:string;padBottom:number;onVehicles:()=>void;onCar:()=>void;onConnected:()=>void;onDisconnected:()=>void;onSignOut:()=>void;
- business:number;onBusiness:()=>void;onSaveDocuments:(documents:Documents)=>Promise<void>;onTask:()=>void;onShowTask:()=>void};
+ business:number;onBusiness:()=>void;onSaveDocuments:(documents:Documents)=>Promise<void>;onWeatherChanged:()=>void;onTask:()=>void;onShowTask:()=>void};
 const build=Number(Constants.expoConfig?.extra?.versionCode)||null;
 
 /** The evidence-based assistant, the selected car's documents (Data), vehicles, language and the account. */
-export const MoreTab=memo(function MoreTab({vehicle,vehicleCount,selected,api,padBottom,onVehicles,onCar,onSignOut,business,onBusiness,onSaveDocuments,onTask,onShowTask}:Props){
+export const MoreTab=memo(function MoreTab({vehicle,vehicleCount,selected,api,padBottom,onVehicles,onCar,onSignOut,business,onBusiness,onSaveDocuments,onWeatherChanged,onTask,onShowTask}:Props){
  const insets=useSafeAreaInsets(),[busy,run]=useAction(),lang=useLang();
- const [message,setMessage]=useState(''),[answer,setAnswer]=useState<any>(null);
+ const [message,setMessage]=useState(''),[answer,setAnswer]=useState<any>(null),[weatherOn,setWeatherOn]=useState(true);
+ useEffect(()=>{void loadWeather().then(s=>setWeatherOn(s.enabled));},[]);
  const host=api.replace(/^https?:\/\//,''),account=server.account;
  return <ScrollView contentContainerStyle={{paddingHorizontal:16,paddingTop:insets.top+8,paddingBottom:padBottom}} keyboardShouldPersistTaps="handled">
   <ScreenHeader title={t('More')} subtitle={vehicle?vehicle.name:undefined}/>
@@ -42,6 +45,11 @@ export const MoreTab=memo(function MoreTab({vehicle,vehicleCount,selected,api,pa
    <ListRow card={false} first icon="car-sport" title={t('Vehicles')} caption={tp(vehicleCount,'{n} in your garage','{n} in your garage')+(vehicle?' · '+t('{name} selected',{name:vehicle.name}):'')} onPress={onVehicles}/>
    <ListRow card={false} icon="document-text" title={t('Car report')} caption={t('Type, battery, fault codes, readiness · export PDF')} onPress={onCar}/>
    {business?<ListRow card={false} icon="briefcase" tone="blue" title={t('Business dashboard')} caption={tp(business,'{n} business car','{n} business cars')+' · '+t('live locations, kilometres')} onPress={onBusiness}/>:null}
+  </Group>
+  <Section title={t('Notifications')}/>
+  <Group>
+   <ListRow card={false} first icon="snow-outline" title={t('Weather alerts')} caption={t('Freezing, snow, storms and heat where your car is, the evening before.')}
+    right={<Switch value={weatherOn} onValueChange={on=>{setWeatherOn(on);void setWeatherAlerts(on).then(()=>{if(!on)onWeatherChanged();});}} trackColor={{true:c.blue,false:c.line}} thumbColor="#fff"/>}/>
   </Group>
   <Section title={t('Language')}/>
   <Group>

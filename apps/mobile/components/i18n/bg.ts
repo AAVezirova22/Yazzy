@@ -951,6 +951,19 @@ export const BG:Record<string,string>={
  "Evaporative emission pressure sensor intermittent":"Датчик за налягане в системата за изпарения: прекъсващ сигнал",
  "Idle control system circuit low":"Верига на системата за празен ход: ниско напрежение",
  "Idle control system circuit high":"Верига на системата за празен ход: високо напрежение",
+ "Expect ice on the windscreen and roads. Leave a few minutes to defrost.":"Очаквайте лед по стъклото и пътя. Оставете няколко минути за размразяване.",
+ "Freezing, snow, storms and heat where your car is, the evening before.":"Студ, сняг, бури и жега там, където е колата, вечерта преди това.",
+ "Gusts up to {g} km/h. Avoid parking under trees.":"Пориви до {g} км/ч. Не паркирайте под дървета.",
+ "Notifications":"Известия",
+ "Park in the shade if you can and keep an eye on the coolant temperature.":"Паркирайте на сянка, ако може, и следете температурата на охладителната течност.",
+ "Tomorrow":"Утре",
+ "Up to {cm} cm of snow and {min} at night. Leave time to clear the car and drive gently.":"До {cm} см сняг и {min} през нощта. Оставете време да почистите колата и карайте внимателно.",
+ "Weather alerts":"Предупреждения за времето",
+ "Your battery last read {v} V with the engine off; a cold start can be harder on it.":"Акумулаторът ви последно показа {v} V при изключен двигател; студеното палене може да го натовари повече.",
+ "{when}: freezing, down to {min}":"{when}: студ, до {min}",
+ "{when}: heat, up to {max}":"{when}: жега, до {max}",
+ "{when}: snow":"{when}: сняг",
+ "{when}: thunderstorms":"{when}: гръмотевични бури",
 };
 
 /** Counted texts: [one, other]. */
