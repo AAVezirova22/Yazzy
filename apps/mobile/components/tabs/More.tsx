@@ -7,7 +7,7 @@ import {Button,Group,Icon,ListRow,Notice,ScreenHeader,Section,useAction} from '.
 import {PressableScale} from '../motion';
 import {CarDocuments} from '../CarDocuments';
 import {loadWeather} from '../weather';
-import {setWeatherAlerts} from '../weatherTask';
+import {setWeatherAlerts,checkWeather} from '../weatherTask';
 import type {Documents} from '../carChecks';
 import {server} from '../server';
 import {LANGS,setLang,t,tp,useLang} from '../i18n';
@@ -53,7 +53,7 @@ export const MoreTab=memo(function MoreTab({vehicle,vehicleCount,selected,api,pa
   </Group>
   <Section title={t('Language')}/>
   <Group>
-   {LANGS.map((l,i)=><ListRow key={l.id} card={false} first={i===0} icon="language" tone={l.id===lang?'blue':'neutral'} title={l.name} onPress={()=>setLang(l.id)}
+   {LANGS.map((l,i)=><ListRow key={l.id} card={false} first={i===0} icon="language" tone={l.id===lang?'blue':'neutral'} title={l.name} onPress={()=>{setLang(l.id);void checkWeather().catch(()=>{});}}
     right={l.id===lang?<Icon name="checkmark" size={18} color={c.blue}/>:<View style={{width:18}}/>}/>)}
   </Group>
   <Section title={t('Account')}/>

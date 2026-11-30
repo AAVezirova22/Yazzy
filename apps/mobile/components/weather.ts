@@ -12,7 +12,8 @@ export type Alert={id:string;day:string;kind:'freeze'|'snow'|'heat'|'storm';titl
 type Day={date:string;min:number;max:number;snow:number;code:number;gusts:number};
 
 const KEY='yazzy-weather';
-type Saved={enabled:boolean;context:CarContext|null;notified:string[];dismissed:string[];alerts:Alert[];checkedAt:number};
+/** lang: the language the pending notification was written in. */
+type Saved={enabled:boolean;context:CarContext|null;notified:string[];dismissed:string[];alerts:Alert[];checkedAt:number;lang?:string};
 const blank:Saved={enabled:true,context:null,notified:[],dismissed:[],alerts:[],checkedAt:0};
 
 export async function loadWeather():Promise<Saved>{
