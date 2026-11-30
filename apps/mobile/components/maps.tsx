@@ -109,9 +109,18 @@ export function Pin({coordinate,icon,color=c.blue,title,description}:{coordinate
   <View style={{alignItems:'center'}}><View style={[s.pin,{backgroundColor:color}]}><Icon name={icon} size={15} color="#fff"/></View><View style={s.tip}/></View>
  </Marker>;
 }
+// Dots are fixed images, not drawn views: Android places a drawn view before it knows its size, so at a low zoom the
+// dot sat away from its point until zooming in redrew it. An image is placed exactly, centred on the point.
+const DOTS:Record<string,any>={
+ [c.red]:require('../assets/images/map/dot-red.png'),
+ [c.amber]:require('../assets/images/map/dot-amber.png'),
+ [c.blue]:require('../assets/images/map/dot-blue.png'),
+};
 export function Dot({coordinate,color=c.blue,size=14,title}:{coordinate:LatLng;color?:string;size?:number;title?:string}){
- const [drawing,setDrawing]=useState(true);
- useEffect(()=>{const t=setTimeout(()=>setDrawing(false),1500);return()=>clearTimeout(t);},[]);
+ const image=DOTS[color];
+ const [drawing,setDrawing]=useState(!image);
+ useEffect(()=>{if(image)return;const t=setTimeout(()=>setDrawing(false),1500);return()=>clearTimeout(t);},[image]);
+ if(image)return <Marker coordinate={coordinate} title={title} anchor={{x:0.5,y:0.5}} image={image} tracksViewChanges={false}/>;
  return <Marker coordinate={coordinate} title={title} anchor={{x:0.5,y:0.5}} tracksViewChanges={drawing}>
   <View style={[s.dot,{width:size,height:size,borderRadius:size/2,backgroundColor:color}]}/>
  </Marker>;
