@@ -12,6 +12,7 @@ from yazzy.modules.advisor.language import (
     say,
 )
 from yazzy.modules.advisor.model import AiModelClient, narrate
+from yazzy.modules.advisor.snapshot import car_snapshot
 from yazzy.modules.identity.policy import audit, require_role, scoped, vehicle
 from yazzy.modules.trips.domain import aggregate
 
@@ -378,11 +379,10 @@ def answer(db, ctx, vehicle_id, message, language=None, model: AiModelClient | N
         "language": lang,
     }
     prefix = say("simulated", lang) if v.origin == "SIMULATED" else ""
-    car = {"make": v.make, "model": v.model, "year": v.year}
 
     def worded(card):
-        """Evidence cards a language model may reword; see yazzy.modules.advisor.model."""
-        return narrate(card, message, car, model)
+        """Evidence cards a language model may answer from, with the car's data; see advisor.model."""
+        return narrate(card, message, lambda: car_snapshot(db, ctx, v, trips, findings), model)
 
     if wants_refusal(message):
         return {**base, "type": "EXPLANATION", "text": say("refusal", lang)}

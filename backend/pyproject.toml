@@ -17,7 +17,6 @@ dependencies = [
   "itsdangerous==2.2.0",
   "numpy==2.5.5",
   "pillow==13.0.0",
-  "anthropic==2.14.0",
 ]
 [dependency-groups]
 dev = ["pytest==9.1.1", "hypothesis==6.170.9", "ruff==0.17.2", "mypy==2.4.0"]

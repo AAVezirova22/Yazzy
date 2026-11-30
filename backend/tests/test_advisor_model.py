@@ -1,7 +1,7 @@
 import asyncio
 import dataclasses
-from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from yazzy.modules.advisor import model
@@ -48,14 +48,23 @@ def test_without_a_key_the_mock_answers_with_the_evidence_card(client, monkeypat
     assert r["text"] and "evidenceText" not in r
 
 
-def test_a_key_chooses_claude_and_a_url_chooses_the_compatible_endpoint(monkeypatch):
+def test_a_key_chooses_deepseek_flash_and_a_url_chooses_another_endpoint(monkeypatch):
     configure(monkeypatch, advisor_key="k", advisor_url="", advisor_model="")
     chosen = model.model_client()
-    assert isinstance(chosen, model.ClaudeModelClient) and chosen.model == "claude-opus-5-5"
+    assert isinstance(chosen, model.LiveModelClient)
+    assert (chosen.url, chosen.model) == (
+        "https://api.deepseek.com/chat/completions",
+        "deepseek-flash",
+    )
+    body = chosen.body({"question": "q", "language": "bg", "card": {"text": "t"}, "car": {}})
+    assert body["thinking"] == {"type": "enabled"} and body["reasoning_effort"] == "low"
+    assert '"language": "Bulgarian"' in body["messages"][1]["content"]
     configure(
         monkeypatch, advisor_key="k", advisor_url="https://llm.example/v1/chat", advisor_model="m"
     )
-    assert isinstance(model.model_client(), model.LiveModelClient)
+    other = model.model_client()
+    assert (other.url, other.model) == ("https://llm.example/v1/chat", "m")
+    assert "thinking" not in other.body({"language": "en", "card": {"text": "t"}, "car": {}})
 
 
 def test_the_live_model_words_the_reply_and_the_card_text_is_kept(client, monkeypatch):
@@ -67,7 +76,7 @@ def test_the_live_model_words_the_reply_and_the_card_text_is_kept(client, monkey
     evidence = fake.seen[0]
     assert evidence["question"] == "How is my car doing?" and evidence["language"] == "en"
     assert evidence["card"]["text"] == r["evidenceText"]
-    assert set(evidence["vehicle"]) == {"make", "model", "year"}
+    assert {"make", "model", "year"} <= set(evidence["car"]["vehicle"])
 
 
 @pytest.mark.parametrize("fake", [Fake(error=RuntimeError("down")), Fake(reply="   ")])
@@ -92,17 +101,47 @@ def test_refusals_tasks_and_service_lists_never_reach_the_model(client, monkeypa
     assert fake.seen == []
 
 
-def test_claude_client_rejects_a_reply_that_did_not_finish(monkeypatch):
-    claude = model.ClaudeModelClient("k")
-    sent = {}
+def test_the_model_sees_the_cars_current_data_but_not_its_identity(client, enrolled, monkeypatch):
+    from test_api import payload, upload
 
-    async def create(**kwargs):
-        sent.update(kwargs)
-        return SimpleNamespace(stop_reason="refusal", content=[])
+    vehicle, enrol = enrolled
+    profile = {
+        "vin": "JTDKB20U403123456",
+        "stored": ["P0171"],
+        "mil": True,
+        "signals": {"COOLANT_TEMP": 91},
+        "signalsAt": 1764500000000,
+        "parked": {"latitude": 42.5, "longitude": 27.4, "at": 1764500000000},
+    }
+    r = client.patch(
+        "/api/v1/vehicles/" + vehicle["id"],
+        json={"version": vehicle["version"], "profile": profile},
+    )
+    assert r.status_code == 200, r.text
+    assert upload(client, enrol, payload(enrol)).status_code in (200, 201, 202)
+    fake = Fake(reply="Lean code P0171 is stored.")
+    use(monkeypatch, fake)
+    assert ask(client, "What do my readings say?")["text"] == "Lean code P0171 is stored."
+    car = fake.seen[0]["car"]
+    assert car["lastCarReport"]["stored"] == ["P0171"] and car["lastCarReport"]["mil"] is True
+    assert car["lastCarReport"]["signalsAt"].startswith("2025-11-30")
+    rpm = car["recentReadings"]["signals"]["ENGINE_RPM"]
+    assert rpm["value"] == 1600 and rpm["min"] == rpm["max"] == 1600
+    text = str(car)
+    assert "JTDKB20U403123456" not in text and "42.5" not in text and "latitude" not in text
 
-    monkeypatch.setattr(claude.client.beta.messages, "create", create)
-    evidence = {"question": "q", "language": "bg", "vehicle": {}, "card": {"text": "t"}}
+
+def test_deepseek_reply_cut_short_falls_back(monkeypatch):
+    live = model.LiveModelClient("https://api.deepseek.com/chat/completions", "k", "deepseek-flash")
+
+    def handler(request):
+        return httpx.Response(
+            200, json={"choices": [{"finish_reason": "length", "message": {"content": "half"}}]}
+        )
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        model.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+    )
     with pytest.raises(RuntimeError):
-        asyncio.run(claude.explain(evidence))
-    assert sent["model"] == "claude-opus-5-5" and sent["fallbacks"] == "default"
-    assert '"language": "Bulgarian"' in sent["messages"][0]["content"]
+        asyncio.run(live.explain({"language": "en", "card": {"text": "t"}, "car": {}}))
