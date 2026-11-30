@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,Image,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import DateTimePicker,{DateTimePickerAndroid} from '@react-native-community/datetimepicker';
 import {c,F,radius,ui} from './theme';
@@ -46,17 +46,23 @@ export function CarDocuments({vehicle,onSave}:{vehicle:any;onSave:(documents:Doc
  const docs:Documents=vehicle?.documents||{};
  const [editing,setEditing]=useState(false),[kat,setKat]=useState<KatFines|null>(null),[identity,setIdentity]=useState<Identity|null>(null),[busy,run]=useAction();
  useEffect(()=>{void loadKat().then(setKat);void loadIdentity().then(setIdentity);},[]);
- const refresh=useCallback((quiet:boolean)=>run(async()=>{
-  const plate=docs.plate,id=await loadIdentity();setIdentity(id);
-  const next:Documents={...docs,checkedAt:Date.now()/1000},problems:string[]=[];
+ // The documents as last saved. A check runs for seconds; what it found is put on top of the documents as they
+ // are when it ends, so it never brings back a plate or dates that were edited meanwhile.
+ const latest=useRef(docs);latest.current=docs;
+ const refresh=useCallback((quiet:boolean,base?:Documents)=>run(async()=>{
+  if(base)latest.current=base;
+  const plate=latest.current.plate,id=await loadIdentity();setIdentity(id);
+  const found:Partial<Documents>={checkedAt:Date.now()/1000},problems:string[]=[];
   if(plate&&validPlate(plate)){
-   try{next.vignette=await checkVignette(plate);}catch{problems.push(t('vignette'));}
-   if(id)try{next.apiFines=await checkApiFines(plate,id.egn);}catch{problems.push(t('toll fines'));}
+   try{found.vignette=await checkVignette(plate);}catch{problems.push(t('vignette'));}
+   if(id)try{found.apiFines=await checkApiFines(plate,id.egn);}catch{problems.push(t('toll fines'));}
   }
   if(id)try{const k=await checkKatFines(id);setKat(k);await saveKat(k);}catch{problems.push(t('KAT fines'));}
-  await onSave(next);
+  // Results for a plate that was changed during the check belong to the old plate.
+  if(latest.current.plate!==plate){delete found.vignette;delete found.apiFines;}
+  await onSave({...latest.current,...found});
   if(problems.length&&!quiet)Alert.alert(t('Some checks did not answer'),t('Try again later: {list}.',{list:problems.join(', ')}));
- }),[vehicle?.id,JSON.stringify(docs)]);
+ }),[vehicle?.id,onSave]);
  // Checked by itself when the card shows and the last check is older than half a day.
  useEffect(()=>{if(docs.plate&&(!docs.checkedAt||Date.now()/1000-docs.checkedAt>STALE_S))void refresh(true);},[vehicle?.id,docs.plate]);
  if(!vehicle)return null;
@@ -86,7 +92,7 @@ export function CarDocuments({vehicle,onSave}:{vehicle:any;onSave:(documents:Doc
    {docs.checkedAt&&!busy?<Text style={s.when}>{since(docs.checkedAt)}</Text>:null}
   </PressableScale>
   <DocumentsEditor open={editing} vehicle={vehicle} docs={docs} identity={identity} onClose={()=>setEditing(false)}
-   onSave={async(next,id)=>{await saveIdentity(id);setIdentity(id);await onSave(next);setEditing(false);void refresh(true);}}/>
+   onSave={async(next,id)=>{await saveIdentity(id);setIdentity(id);latest.current=next;await onSave(next);setEditing(false);void refresh(true,next);}}/>
  </View>;
 }
 
