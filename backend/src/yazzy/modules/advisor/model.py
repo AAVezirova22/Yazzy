@@ -115,6 +115,17 @@ def model_client() -> AiModelClient:
     )
 
 
+def _reason(error: Exception) -> str:
+    """Why the model failed, for the log: the HTTP status and the provider's own message, never the request."""
+    if isinstance(error, httpx.HTTPStatusError):
+        try:
+            detail = error.response.json().get("error", {}).get("message", "")
+        except ValueError:
+            detail = error.response.text
+        return f"HTTP {error.response.status_code} {str(detail)[:200]}"
+    return f"{type(error).__name__} {str(error)[:200]}"
+
+
 def narrate(
     card: dict,
     question: str,
@@ -140,7 +151,7 @@ def narrate(
         }
         text = asyncio.run(asyncio.wait_for(client.explain(evidence), TIMEOUT_SECONDS)).strip()
     except Exception as error:  # noqa: BLE001 - any failure falls back to the card
-        log.warning("advisor model failed, showing the evidence card: %s", type(error).__name__)
+        log.warning("advisor model failed, showing the evidence card: %s", _reason(error))
         return card
     if not text:
         return card

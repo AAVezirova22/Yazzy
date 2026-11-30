@@ -25,7 +25,8 @@ class Settings:
     oidc_client_secret: str = os.getenv("OIDC_CLIENT_SECRET", "")
     session_secret: str = os.getenv("SESSION_SECRET", "")
     advisor_url: str = os.getenv("ADVISOR_URL", "")
-    advisor_key: str = os.getenv("ADVISOR_API_KEY", "")
+    # A pasted key often brings a space or line break along.
+    advisor_key: str = os.getenv("ADVISOR_API_KEY", "").strip()
     advisor_model: str = os.getenv("ADVISOR_MODEL", "")
     # Hosted single-user mode: the demo login stays on, but behind a shared password.
     access_password: str = os.getenv("YAZZY_ACCESS_PASSWORD", "")
