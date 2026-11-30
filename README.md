@@ -17,7 +17,7 @@ python scripts/local.py
 ```
 
 
-Open **http://127.0.0.1:5173** or **http://localhost:5173**. Both addresses are accepted by the local development server. Choose **Explore the demo fleet** or **Start my garage**. On the fleet page, create a scenario and generate accelerated history. The local worker processes the same durable job ledger used by Celery. No external AI key is required.
+Open **http://127.0.0.1:5173** or **http://localhost:5173**. Both addresses are accepted by the local development server. Choose **Open my garage** and sign in with the mobile account on this server, or choose **Explore the demo fleet** for a populated, shared simulation. In the emulator, select a fault, activate or clear it, or simulate a drive for the selected vehicle. Health & alerts keeps its observed code history. The local worker processes the same durable job ledger used by Celery. No external AI key is required.
 
 For a 12-vehicle, 14-day scenario uploaded through the real HTTP API, in a second terminal:
 

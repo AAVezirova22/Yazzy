@@ -910,3 +910,22 @@ def test_fault_codes_from_the_phone_show_in_diagnostics_once_each(client, enroll
     # A malformed code is refused rather than stored.
     bad = upload(client, e, dtc_batch(e, "s3", "d3", ["p0301"], start + 2))
     assert bad.status_code == 422
+
+
+def test_emulator_requires_a_vehicle_assigned_to_the_active_demo_run(fleet_client, client):
+    from uuid import uuid4
+
+    run = fleet_client.post("/api/v1/simulation/runs", json={"vehicles": 10}).json()
+    prefix = f"/api/v1/simulation/runs/{run['id']}/vehicles"
+    real = client.get("/api/v1/vehicles").json()[0]["id"]
+    virtual = run["enrolments"][0]["vehicleId"]
+    fault = {"code": "P0562", "active": True, "eventId": str(uuid4())}
+    assert client.post(f"{prefix}/{virtual}/fault", json=fault).status_code == 403
+    assert fleet_client.post(f"{prefix}/{real}/fault", json=fault).status_code == 404
+    assert fleet_client.post(f"{prefix}/{real}/drives/{uuid4()}").status_code == 404
+    route = f"{prefix}/{virtual}/fault"
+    assert fleet_client.post(route, json=fault).json()["acceptedSamples"] == 3
+    assert fleet_client.post(route, json=fault).json()["duplicate"]
+    assert client.get(f"/api/v1/vehicles/{real}/diagnostics").json() == []
+    fleet_client.post(f"/api/v1/simulation/runs/{run['id']}/control", json={"action": "RESET"})
+    assert fleet_client.post(route, json=fault).status_code == 404

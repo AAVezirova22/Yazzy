@@ -28,7 +28,10 @@ def serialize(obj):
 
 def overview(db, ctx):
     vehicles = list(
-        db.scalars(vehicle_scope(select(Vehicle).where(Vehicle.archived.is_(False)), ctx))
+        db.scalars(
+            vehicle_scope(select(Vehicle).where(Vehicle.archived.is_(False)), ctx)
+            .order_by(Vehicle.created_at, Vehicle.id)
+        )
     )
     results = []
     all_trips = []
@@ -101,6 +104,7 @@ def overview(db, ctx):
                 "lastReceivedAt": max(s.received_at for s in samples) if samples else None,
                 "position": position,
                 "speed": speed,
+                "rpm": rpm,
                 "findingCount": len(findings),
                 "healthState": "CHANGE_DETECTED"
                 if findings
