@@ -1071,6 +1071,10 @@ export const BG:Record<string,string>={
  "Trends":"Тенденции",
  "Use a 3-letter currency code.":"Въведете трибуквен код на валута.",
  "{rate} L/100 km · {fuel} L used · {coverage} coverage":"{rate} л/100 км · {fuel} л изразходвани · {coverage} покритие",
+ "Record the whole route":"Записвайте целия маршрут",
+ "To draw the full route while Yazzy is closed, Android needs location set to \"Allow all the time\". The next screen opens the setting: choose \"Allow all the time\". Location is only used while a trip is being recorded.":"За да се чертае целият маршрут, докато Yazzy е затворено, Android изисква местоположение „Разрешаване през цялото време“. Следващият екран отваря настройката: изберете „Разрешаване през цялото време“. Местоположението се използва само докато се записва пътуване.",
+ "Not now":"Не сега",
+ "Open setting":"Отвори настройката",
 };
 
 /** Counted texts: [one, other]. */

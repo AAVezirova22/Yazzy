@@ -1,4 +1,5 @@
 import {memo,useEffect,useState} from 'react';
+import {askBackgroundLocation} from '../backgroundLocation';
 import {ActivityIndicator,Alert,Platform,PermissionsAndroid,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
@@ -14,7 +15,7 @@ type Props={vehicle:any;selected:string;api:string;snapshot:RecorderSnapshot;vie
 type Assignment=components['schemas']['RecorderAssignment'];
 type Collector=Assignment&{deviceToken:string};
 
-async function permissions(){if(Platform.OS==='android'){await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,...(Number(Platform.Version)>=33?[PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS]:[])]);}}
+async function permissions(){if(Platform.OS==='android'){await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,...(Number(Platform.Version)>=33?[PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS]:[])]);await askBackgroundLocation().catch(()=>{});}}
 const short=(uuid:string)=>uuid.slice(4,8);
 
 /** Live readings and recording controls, plus picking the Bluetooth adapter and its data channel. */

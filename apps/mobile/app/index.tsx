@@ -30,6 +30,7 @@ import {readCache,server,writeCache,type Access} from '../components/server';
 import {carLine} from '../components/format';
 import {available,Recorder,type RecorderSnapshot} from '../modules/yazzy-recorder/src';
 import {loadLang,t,useLang} from '../components/i18n';
+import {askBackgroundLocation} from '../components/backgroundLocation';
 import {lookupVin} from '../components/vinCar';
 
 const empty:RecorderSnapshot={recording:false,connected:false,queued:0,error:null,signals:{},qualification:'PENDING_DEVICE_TEST'};
@@ -374,6 +375,7 @@ export default function App(){
    const place=fix?{latitude:fix.latitude,longitude:fix.longitude}:(await loadWeather()).context?.place||null;
    await saveWeather({context:{place,carName:vehicles.find(v=>v.id===selected)?.name||null,batteryV:report?.batteryVoltage??null,batteryAt:report?.readAt??null}});
    await ensureWeatherAlerts();
+   void askBackgroundLocation().catch(()=>{});
    const [alerts,saved]=await Promise.all([checkWeather().catch(()=>[] as WeatherAlert[]),loadWeather()]);
    if(live)setWeather(saved.enabled?alerts.filter(a=>!saved.dismissed.includes(a.id)):[]);
   })();
