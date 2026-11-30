@@ -1,0 +1,21 @@
+diff --git a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt
+--- a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt
++++ b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt
+@@ -221,8 +221,15 @@
+ 
+     return object : AppContextActivityResultLauncher<I, O>() {
+       override fun launch(input: I, callback: ActivityResultCallback<O>) {
+-        val requestCode = keyToRequestCode[key]
+-          ?: throw IllegalStateException("Attempting to launch an unregistered ActivityResultLauncher with contract $contract and input $input. You must ensure the ActivityResultLauncher is registered before calling launch()")
++        // Yazzy patch: the Activity this launcher was registered with can be destroyed while the app keeps running
++        // (the recorder's foreground service keeps the process and React alive), and the new Activity does not always
++        // re-register the contracts. Register again with the current Activity instead of failing.
++        val requestCode = keyToRequestCode[key] ?: run {
++          val activity = currentActivityProvider.currentActivity as? AppCompatActivity
++            ?: throw IllegalStateException("Attempting to launch an unregistered ActivityResultLauncher with contract $contract and input $input. You must ensure the ActivityResultLauncher is registered before calling launch()")
++          register(key, activity, contract, fallbackCallback)
++          keyToRequestCode.getValue(key)
++        }
+ 
+         keyToCallbacksAndContract[key] = CallbacksAndContract(fallbackCallback, callback, contract)
+         keyToInputParam[key] = input
