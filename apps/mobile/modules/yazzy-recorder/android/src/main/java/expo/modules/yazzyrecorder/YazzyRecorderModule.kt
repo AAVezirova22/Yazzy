@@ -133,6 +133,10 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
  }
  fun resetProfile(){handler.post{profile=JSONObject();profileJson=null;parkedJson=null;reportPrefs.edit().clear().apply()}}
  private var supported=mutableSetOf<String>()
+ // An adapter that stays powered stays connected while the car is off; asked then, the car only reports what its
+ // sleeping gateway answers (voltage, outside air), never speed or rpm. So while those two are missing, ask again.
+ private var nextScanAt=0L
+ private val RESCAN_MS=30000L
  private var pollIndex=0
  private var inFlight:String?=null
  private var sentAt=0L
@@ -219,7 +223,12 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
  override fun onDescriptorWrite(g:BluetoothGatt,d:BluetoothGattDescriptor,status:Int){handler.post{if(status==BluetoothGatt.GATT_SUCCESS){connected=true;lastObdAt=SystemClock.elapsedRealtime();error=null;if(recording)startLocation();codesRead.clear();codesSent.clear();setup=ArrayDeque(ElmDecoder.setup);identify.clear();nextReportAt=0L;supported.clear();buffer="";inFlight=null;failures=0;answered=false}else error="Notification subscription failed"}}
  override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic){val bytes=c.value?.copyOf()?:return;handler.post{receive(bytes)}}
  private fun receive(bytes:ByteArray){val command=inFlight?:return;buffer+=bytes.toString(Charsets.US_ASCII);if(buffer.length>8192){buffer="";inFlight=null;error="Malformed adapter response";return};if(!buffer.contains('>'))return;val frame=buffer.substringBefore('>');buffer="";inFlight=null;failures=0;answered=true;lastObdAt=SystemClock.elapsedRealtime()
-  if(command in ElmDecoder.setup&&command.startsWith("01"))supported.addAll(ElmDecoder.supported(frame.replace('\r','\n'),command))
+  if(command in ElmDecoder.setup&&command.startsWith("01")){
+   val engine="0C" in supported||"0D" in supported
+   supported.addAll(ElmDecoder.supported(frame.replace('\r','\n'),command))
+   // The car just woke up: read the whole car report again (VIN, codes, readiness) on the next round.
+   if(!engine&&("0C" in supported||"0D" in supported))nextReportAt=0
+  }
   if(ElmDecoder.isReport(command))try{
    ElmDecoder.profile(frame,command,profile)
    if(command=="ATRV"&&profile.has("batteryVoltage"))synchronized(signals){signals["ADAPTER_VOLTAGE"]=profile.getDouble("batteryVoltage")}
@@ -239,6 +248,8 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
  private fun poll(){if(!recording||!connected)return
   val ch=writing?:run{error="Write characteristic not found on the adapter; re-select it on the Connect tab";return}
   if(inFlight!=null){if(SystemClock.elapsedRealtime()-sentAt>8000){inFlight=null;buffer="";failures++;error=if(answered)"Diagnostic timeout; capture gap" else "Adapter not answering on this channel. Stop, then pick the recommended write/notify pair on Drive › Adapter";if(failures>=3)gatt?.disconnect()};return}
+  if(setup.isEmpty()&&"0C" !in supported&&"0D" !in supported&&SystemClock.elapsedRealtime()>=nextScanAt){
+   setup=ArrayDeque(ElmDecoder.setup.filter{it.startsWith("01")});nextScanAt=SystemClock.elapsedRealtime()+RESCAN_MS}
   if(setup.isEmpty()&&identify.isEmpty()&&supported.isNotEmpty()&&SystemClock.elapsedRealtime()>=nextReportAt){identify=ArrayDeque(ElmDecoder.identify(supported,full=nextReportAt==0L));nextReportAt=SystemClock.elapsedRealtime()+180000}
   val command=if(setup.isNotEmpty())setup.removeFirst()else if(identify.isNotEmpty())identify.removeFirst()else{
    val polls=ElmDecoder.pids.filter{it in supported};if(polls.isEmpty()){error="No supported PIDs detected";return}
