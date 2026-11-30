@@ -78,3 +78,6 @@ their recorder must be reset (Drive › Reset recorder) and paired again, becaus
 | `DATABASE_URL` | `postgresql://yazzy:…@postgres.railway.internal:5432/yazzy` (private network) |
 | `WEB_ORIGIN` | the Vercel URL, e.g. `https://yazzy-navy.vercel.app` |
 | `SESSION_SECRET` | random, 48+ characters |
+| `ADVISOR_API_KEY` | optional: turns on the language model in the assistant; without it the assistant shows the evidence cards as they are |
+| `ADVISOR_URL` | optional: an OpenAI-compatible chat-completions URL; leave empty to use Claude with the key above |
+| `ADVISOR_MODEL` | optional: the model name; Claude defaults to `claude-opus-5-5` |

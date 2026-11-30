@@ -56,6 +56,7 @@ from yazzy.infrastructure.models import (
     WorkOrder,
     uid,
 )
+from yazzy.modules.advisor.model import model_client
 from yazzy.modules.advisor.service import answer, review_quote
 from yazzy.modules.fleet.service import overview, serialize
 from yazzy.modules.identity.policy import (
@@ -1185,7 +1186,7 @@ def operations(ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
         "jobs": counts,
         "hardware": "PENDING_DEVICE_TEST",
         "model": "INTERPRETABLE_TREND_ONLY",
-        "advisor": "DETERMINISTIC_EVIDENCE_ADVISOR",
+        "advisor": model_client().name,
     }
 
 
