@@ -217,7 +217,7 @@ with tempfile.TemporaryDirectory(prefix="yazzy-stack-") as temporary:
                 flush=True,
             )
         # Separate processes also support constrained serverless Chromium distributions.
-        for name in ["fleet evidence", "personal garage", "mobile viewport"]:
+        for name in ["fleet evidence", "personal garage", "mobile viewport", "vehicle emulator", "landing page"]:
             run([npx, "playwright", "test", "--grep", name])
             shutil.copyfile(
                 ARTIFACTS / "playwright-results.json",

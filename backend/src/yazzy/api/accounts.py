@@ -12,10 +12,11 @@ import re
 import secrets
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from yazzy.config import settings
 from yazzy.infrastructure.db import get_db
 from yazzy.infrastructure.models import Account, LoginSession, Membership, Organisation
 from yazzy.modules.identity.policy import authenticate, digest, fail, new_session
@@ -113,9 +114,11 @@ def register(data: Register, request: Request, db=Depends(get_db, scope="functio
 
 
 @router.post("/login")
-def login(data: Login, request: Request, db=Depends(get_db, scope="function")):
+def login(data: Login, request: Request, response: Response, browser: bool = False, db=Depends(get_db, scope="function")):
     from yazzy.api.main import login_failed
 
+    if browser and request.headers.get("origin") not in {None, *settings.allowed_web_origins}:
+        fail("ORIGIN_DENIED", 403)
     address = throttle(request)
     account = db.scalar(select(Account).where(Account.email == data.email.strip().lower()))
     if not account or not check_password(data.password, account.password_hash):
@@ -125,6 +128,11 @@ def login(data: Login, request: Request, db=Depends(get_db, scope="function")):
     member = db.scalar(select(Membership).where(Membership.subject == subject(account), Membership.active.is_(True)))
     if not member:
         fail("MEMBERSHIP_REVOKED", 403)
+    if browser:
+        token, csrf = new_session(db, member)
+        response.set_cookie("yazzy_session", token, httponly=True, samesite="lax",
+                            secure=settings.environment != "development", max_age=28800)
+        return {"tenantId": member.tenant_id, "csrfToken": csrf}
     return signed_in(db, account, member, new=False)
 
 

@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     CheckConstraint,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -277,7 +278,7 @@ class Maintenance(Scoped, Base):
     reset_baseline: Mapped[bool] = mapped_column(default=False)
     # Free-text details, and the odometer reading at which this service should be done again.
     notes: Mapped[str | None]
-    next_due_km: Mapped[float | None]
+    next_due_km: Mapped[float | None] = mapped_column(Float)
 
 
 class WorkOrder(Scoped, Base):
@@ -291,7 +292,7 @@ class WorkOrder(Scoped, Base):
     finding_ids: Mapped[list] = mapped_column(JSON, default=list)
     version: Mapped[int] = mapped_column(default=1)
     origin: Mapped[str]
-    created_at: Mapped[float] = mapped_column(default=time.time)
+    created_at: Mapped[float] = mapped_column(Float, default=time.time, server_default="0")
 
 
 class Quote(Scoped, Base):

@@ -95,3 +95,20 @@ def test_vehicle_documents_are_saved_but_never_identity_numbers(client):
     assert saved.status_code == 200 and saved.json()["documents"] == docs
     leak = client.patch(f"/api/v1/vehicles/{car['id']}", json={"version": saved.json()["version"], "documents": {**docs, "egn": "1"}})
     assert leak.status_code == 422
+
+
+def test_browser_account_session_uses_csrf_and_signs_out_without_revoking_phone():
+    with TestClient(app) as c:
+        phone = register(c).json()["token"]
+        credentials = {"email": "ana@example.com", "password": "correct horse"}
+        login = c.post("/api/v1/auth/login?browser=true", json=credentials)
+        assert login.status_code == 200
+        assert "token" not in login.json()
+        assert "httponly" in login.headers["set-cookie"].lower()
+        assert c.post("/api/v1/vehicles", json={"name": "Mine"}).status_code == 403
+        csrf = {"X-CSRF-Token": login.json()["csrfToken"]}
+        assert c.post("/api/v1/vehicles", json={"name": "Mine"}, headers=csrf).status_code == 201
+        assert c.post("/api/v1/simulation/example", headers=csrf).status_code == 403
+        assert c.post("/api/v1/auth/logout", headers=csrf).status_code == 200
+        assert c.get("/api/v1/auth/me").status_code == 401
+        assert c.get("/api/v1/vehicles", headers=bearer(phone)).json()[0]["name"] == "Mine"
