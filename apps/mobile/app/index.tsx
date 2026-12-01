@@ -12,6 +12,7 @@ import {NavBar,NAV_HEIGHT,TabPane,TABS,type TabKey} from '../components/Tabs';
 import {SignIn} from '../components/SignIn';
 import {canUnlock,Lock,Welcome} from '../components/AccountGate';
 import {BusinessDashboard} from '../components/BusinessDashboard';
+import {FuelScreen} from '../components/FuelScreen';
 import {CarLook} from '../components/CarLook';
 import {loadLooks} from '../components/lookStore';
 import {loadWeather,saveWeather,type Alert as WeatherAlert} from '../components/weather';
@@ -49,6 +50,7 @@ export default function App(){
  const [tab,setTab]=useState<TabKey>('Home'),[visited,setVisited]=useState<TabKey[]>(['Home']);
  const [healthView,setHealthView]=useState<'Health'|'Service'>('Health'),[driveView,setDriveView]=useState<'Record'|'Connect'>('Record');
  const [snapshot,setSnapshot]=useState(empty),[garageOpen,setGarageOpen]=useState(false),[tripView,setTripView]=useState<any>(null);
+ const [fuelOpen,setFuelOpen]=useState(false);
  const [report,setReport]=useState<CarProfile|null>(null),[recorderVehicle,setRecorderVehicle]=useState(''),[carOpen,setCarOpen]=useState(false);
  const vehiclesRef=useRef<any[]>([]),reports=useRef<Record<string,CarProfile>>({}),pushed=useRef<Record<string,{key:string;at:number}>>({}),savedAt=useRef<Record<string,number>>({});
  const selectedRef=useRef(''),carRef=useRef<Car|null>(null),fresh=useRef<Record<string,number>>({}),inflight=useRef<{id:string;done:Promise<void>}|null>(null);
@@ -73,9 +75,10 @@ export default function App(){
  },[boot]);
  // The saved language is read with the saved connection, before the first screen, so it never flashes the default.
  useEffect(()=>{void launch();},[]);
- const disconnected=useCallback(()=>{setMode(null);setLocked(false);setBusinessOpen(false);setGarageOpen(false);setAccess(null);setTab('Home');setVisited(['Home']);setVehicles([]);setSelected('');selectedRef.current='';setCar(null);carRef.current=null;},[]);
+ const disconnected=useCallback(()=>{setMode(null);setLocked(false);setBusinessOpen(false);setGarageOpen(false);setFuelOpen(false);setAccess(null);setTab('Home');setVisited(['Home']);setVehicles([]);setSelected('');selectedRef.current='';setCar(null);carRef.current=null;},[]);
  useEffect(()=>{server.onExpired(disconnected);return()=>server.onExpired(null);},[disconnected]);
  const openBusiness=useCallback(()=>setBusinessOpen(true),[]),openLook=useCallback(()=>setLookOpen(true),[]);
+ const openFuel=useCallback(()=>setFuelOpen(true),[]),closeFuel=useCallback(()=>setFuelOpen(false),[]);
  const openBusinessFromGarage=useCallback(()=>{businessAfterGarage.current=true;setGarageOpen(false);},[]);
  const garageHidden=useCallback(()=>{
   if(!businessAfterGarage.current)return;
@@ -85,7 +88,7 @@ export default function App(){
   if(available&&(await Recorder.snapshot()).recording)await Recorder.stop();
  },[]);
  const workspaceChanged=useCallback(()=>{
-  setBusinessOpen(false);setTab('Home');setVisited(['Home']);setTripView(null);setCarOpen(false);setLookOpen(false);setReport(null);setWeather([]);
+  setBusinessOpen(false);setTab('Home');setVisited(['Home']);setTripView(null);setCarOpen(false);setLookOpen(false);setFuelOpen(false);setReport(null);setWeather([]);
   reports.current={};pushed.current={};savedAt.current={};
   void boot();
  },[boot]);
@@ -376,9 +379,10 @@ export default function App(){
 
  const business=vehicles.filter(v=>v.category==='BUSINESS').length;
  const driver=access?.role==='DRIVER',businessOnly=!!access?.businessOnly;
+ const canAddFuel=access?.role==='OWNER'||access?.role==='FLEET_OWNER'||access?.role==='FLEET_MANAGER';
  const vehicle=vehicles.find(v=>v.id===selected),navBottom=Math.max(insets.bottom,10)+8,padBottom=navBottom+NAV_HEIGHT+28;
  const page=(key:TabKey)=>{switch(key){
-  case 'Home':return <GarageTab vehicle={vehicle} car={car} refreshing={pulling} busy={refreshing} offline={offline} recorder={recorder} padBottom={padBottom} onRefresh={pullToRefresh} onSwitch={openGarage} onGo={go} onOpenTrip={setTripView} carInfo={carInfo} onOpenCar={openCar} vinModel={report?.vinModel} onSetYear={pickYear} onEnterVin={enterVin} onPickModel={pickModel} business={business} onBusiness={openBusiness} onLook={openLook} weather={weather} onDismissWeather={dismissWeather} driver={driver}/>;
+  case 'Home':return <GarageTab vehicle={vehicle} car={car} refreshing={pulling} busy={refreshing} offline={offline} recorder={recorder} padBottom={padBottom} onRefresh={pullToRefresh} onSwitch={openGarage} onGo={go} onOpenTrip={setTripView} onOpenFuel={openFuel} carInfo={carInfo} onOpenCar={openCar} vinModel={report?.vinModel} onSetYear={pickYear} onEnterVin={enterVin} onPickModel={pickModel} business={business} onBusiness={openBusiness} onLook={openLook} weather={weather} onDismissWeather={dismissWeather} driver={driver}/>;
   case 'Trips':return <TripsTab vehicle={vehicle} trips={car?.trips??null} spot={spot} live={snapshot.connected&&recorderVehicle===selected} refreshing={pulling} busy={refreshing} offline={offline} padBottom={padBottom} onRefresh={pullToRefresh} onOpenTrip={setTripView} onRebuild={rebuildNow}/>;
   case 'Health':return <HealthTab vehicle={vehicle} report={report} onOpenCar={openCar} findings={car?.findings??null} service={car?.service??null} workOrders={car?.workOrders??null} trips={car?.trips??null} obdKm={carInfo.odometerKm} vinModel={report?.vinModel} view={healthView} refreshing={pulling} busy={refreshing} offline={offline} padBottom={padBottom} onView={go} onRefresh={pullToRefresh} onSaveService={saveService} onDeleteService={deleteService} onWorkOrder={setWorkOrder}/>;
   case 'Drive':return <DriveTab vehicle={vehicle} selected={selected} api={api} snapshot={snapshot} view={driveView} padBottom={padBottom} onView={go} refreshSnapshot={refreshSnapshot} driver={driver}/>;
@@ -440,6 +444,9 @@ export default function App(){
   </Modal>
 
   <CarLook open={lookOpen} vinModel={report?.vinModel} onClose={()=>setLookOpen(false)}/>
+
+  {vehicle?<FuelScreen key={session+'-'+vehicle.id} open={fuelOpen} vehicleId={vehicle.id} vehicleName={vehicle.name}
+   odometerKm={carInfo.odometerKm??vehicle.odometerKm} canAdd={canAddFuel} onClose={closeFuel}/>:null}
 
   <Welcome open={welcome&&!locked} name={server.account?.name} onClose={closeWelcome} onConnect={()=>{closeWelcome();go('Connect');}}/>
 
