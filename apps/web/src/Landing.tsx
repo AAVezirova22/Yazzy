@@ -25,12 +25,12 @@ function Phone({scale, children, className = ''}: {scale: number; children: Reac
   </div>;
 }
 
-/** Phone scale for the window: `narrow` on phones, else `wide`; with `reserve` (px of other content in the same
- * screenful), small enough that the whole phone fits under it. */
+/** Phone scale for the window: `narrow` on phones, else `wide`. With `reserve` (px of other content in the same
+ * screenful), wide screens shrink it so the whole phone fits under that content. */
 function usePhoneScale(wide: number, narrow: number, reserve = 0) {
   const pick = () => {
-    const base = window.innerWidth < 720 ? narrow : wide;
-    return reserve ? Math.max(0.42, Math.min(base, (window.innerHeight - reserve) / 866)) : base;
+    if (window.innerWidth < 720) return narrow;
+    return reserve ? Math.max(0.42, Math.min(wide, (window.innerHeight - reserve) / 866)) : wide;
   };
   const [scale, setScale] = useState(pick);
   useEffect(() => { const on = () => setScale(pick()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
@@ -40,8 +40,8 @@ function usePhoneScale(wide: number, narrow: number, reserve = 0) {
 /** The hero phone: big, floating in 3D, following the mouse and stepping through the app's screens. Once the page
  * scrolls it shows the tour's screen, since it is about to land on the tour's phone (see usePhoneMotion). */
 function HeroPhone({t, docking, tourTab, morph, tilt}: {t: (k: Key) => string; docking: boolean; tourTab: Tab; morph: RefObject<HTMLDivElement | null>; tilt: RefObject<HTMLDivElement | null>}) {
-  // Large: the phone may run past the bottom of the first screen; scrolling carries it into the tour.
-  const scale = usePhoneScale(0.98, 0.72, 150);
+  // As large as fits: the wordmark and header take about 330 px above it, and the whole phone stays on the first screen.
+  const scale = usePhoneScale(0.92, 0.72, 330);
   const [step, setStep] = useState(0);
   useEffect(() => {
     if (docking) return;
