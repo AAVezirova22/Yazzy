@@ -1,6 +1,9 @@
-import {useState, type FormEvent} from 'react';
-import {Activity, Bluetooth, CarFront, CircuitBoard, FlaskConical, Radio, Waypoints} from 'lucide-react';
-const carImage = new URL('./assets/car-hero.webp', import.meta.url).href;
+import {useCallback, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode} from 'react';
+import {Activity, Check, ChevronDown, CircleCheck, FlaskConical, Fuel, Route} from 'lucide-react';
+import {copy, initialLang, saveLang, type Key, type Lang} from './landing/i18n';
+import {AppScreen, TABS, type Tab} from './landing/screens';
+import Finder from './landing/Finder';
+import './landing/landing.css';
 
 type Props = {
   config?: {demoEnabled:boolean; passwordRequired:boolean; oidcEnabled:boolean};
@@ -9,7 +12,106 @@ type Props = {
   openFleet:(password:string)=>Promise<void>;
 };
 
+const SECTIONS: {id: string; label: Key}[] = [{id: 'top', label: 'secTop'}, {id: 'tour', label: 'secTour'}, {id: 'finder', label: 'secFinder'}];
+const HERO_ORDER: Tab[] = ['home', 'drive', 'trips', 'health'];
+const HERO_STEP_MS = 3400;
+
+/** An iPhone frame; the app inside is laid out at 390 × 844 and scaled by `scale`. */
+function Phone({scale, children, className = ''}: {scale: number; children: ReactNode; className?: string}) {
+  return <div className={'iphone ' + className} style={{'--s': scale} as CSSProperties}>
+    <span className="iphone-btn action"/><span className="iphone-btn up"/><span className="iphone-btn down"/><span className="iphone-btn power"/>
+    <div className="iphone-screen">{children}<span className="iphone-glare"/></div>
+  </div>;
+}
+
+function usePhoneScale(wide: number, narrow: number) {
+  const pick = () => typeof window !== 'undefined' && window.innerWidth < 720 ? narrow : wide;
+  const [scale, setScale] = useState(pick);
+  useEffect(() => { const on = () => setScale(pick()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
+  return scale;
+}
+
+/** The hero phone: floats in 3D and steps through the app's screens like a product video. */
+function HeroPhone({t}: {t: (k: Key) => string}) {
+  const scale = usePhoneScale(0.74, 0.6);
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => { if (!document.hidden) setStep(s => s + 1); }, HERO_STEP_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  const current = HERO_ORDER[step % HERO_ORDER.length], previous = HERO_ORDER[(step + HERO_ORDER.length - 1) % HERO_ORDER.length];
+  return <div className="hero-stage" aria-hidden="true">
+    <div className="hero-float">
+      <Phone scale={scale} className="hero-phone">
+        {step > 0 && <div key={'out' + step} className="hero-screen out"><AppScreen t={t} tab={previous} live={false}/></div>}
+        <div key={'in' + step} className={'hero-screen in' + (step === 0 ? ' first' : '')}><AppScreen t={t} tab={current}/></div>
+      </Phone>
+      <div className="hero-chip c1"><CircleCheck size={16}/>{t('appAllClear')}</div>
+      <div className="hero-chip c2"><Route size={16}/>24.6 km · 31 min</div>
+      <div className="hero-chip c3"><Fuel size={16}/>6.4 L/100</div>
+    </div>
+    <div className="hero-shadow"/>
+  </div>;
+}
+
+function LangSwitch({lang, setLang, label}: {lang: Lang; setLang: (l: Lang) => void; label: string}) {
+  return <div className="lp-lang" role="radiogroup" aria-label={label}>
+    {(['bg', 'en'] as Lang[]).map(l => <button key={l} type="button" role="radio" aria-checked={lang === l} className={lang === l ? 'on' : ''} onClick={() => setLang(l)} lang={l}>{l.toUpperCase()}</button>)}
+  </div>;
+}
+
+function DotNav({t, active}: {t: (k: Key) => string; active: string}) {
+  return <nav className="lp-dots" aria-label={t('sections')}>
+    {SECTIONS.map((s, i) => <span key={s.id} className="lp-dot-wrap">
+      {i > 0 && <i className="lp-dot-line" aria-hidden="true"/>}
+      <a href={'#' + s.id} className={'lp-dot' + (active === s.id ? ' on' : '')} aria-current={active === s.id ? 'true' : undefined}
+        onClick={e => { e.preventDefault(); document.getElementById(s.id)?.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); }}>
+        <span className="lp-dot-label">{t(s.label)}</span>
+      </a>
+    </span>)}
+  </nav>;
+}
+
+function Tour({t}: {t: (k: Key) => string}) {
+  const [tab, setTab] = useState<Tab>('home');
+  const scale = usePhoneScale(0.78, 0.66);
+  const k = (suffix: string) => (tab + suffix) as Key;
+  return <section className="lp-tour" id="tour" aria-labelledby="tour-title">
+    <div className="lp-tour-device">
+      <div className="lp-blocks" role="tablist" aria-label={t('tourOverline')}>
+        {TABS.map(({key, label, icon: Icon}) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'on' : ''} onClick={() => setTab(key)}>
+          <Icon size={20}/><span>{t(label)}</span>
+        </button>)}
+      </div>
+      <Phone scale={scale} className="tour-phone"><div className="tour-screen" key={tab}><AppScreen t={t} tab={tab} onSelect={setTab}/></div></Phone>
+    </div>
+    <div className="lp-tour-copy">
+      <span className="lp-over">{t('tourOverline')}</span>
+      <h2 id="tour-title">{t('tourTitle')}</h2>
+      <div className="lp-tour-detail" key={tab} role="tabpanel">
+        <h3>{t(k('Title'))}</h3>
+        <p>{t(k('Text'))}</p>
+        <ul>{['P1', 'P2', 'P3'].map(p => <li key={p}><Check size={16}/>{t(k(p))}</li>)}</ul>
+      </div>
+    </div>
+  </section>;
+}
+
 export default function Landing({config,busy,error,signIn,openFleet}:Props){
+  const [lang, setLangState] = useState<Lang>(initialLang);
+  const t = useCallback((key: Key) => copy[lang][key], [lang]);
+  const setLang = (l: Lang) => { setLangState(l); saveLang(l); };
+  useEffect(() => { document.documentElement.lang = lang; return () => { document.documentElement.lang = 'en'; }; }, [lang]);
+
+  const [active, setActive] = useState('top');
+  useEffect(() => {
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries) if (e.isIntersecting) setActive(e.target.id);
+    }, {rootMargin: '-45% 0px -45% 0px'});
+    SECTIONS.forEach(s => { const el = document.getElementById(s.id); if (el) io.observe(el); });
+    return () => io.disconnect();
+  }, []);
+
   const [dialog,setDialog]=useState<'garage'|'demo'|null>(null);
   function openDemo(){
     if(config?.passwordRequired)setDialog('demo');
@@ -22,45 +124,47 @@ export default function Landing({config,busy,error,signIn,openFleet}:Props){
     if(dialog==='garage')void signIn(String(fields.get('email')),password);
     else void openFleet(password);
   }
-  return <main className="landing">
-    <header className="landing-nav"><a className="wordmark" href="#top"><Activity/>yazzy</a>
-      <nav aria-label="About Yazzy"><a href="#how">How it works</a><a href="#adapter">Adapter guide</a></nav>
-      <button className="secondary" onClick={()=>setDialog('garage')}>My garage</button>
+  return <main className="lp">
+    <header className="lp-top">
+      <LangSwitch lang={lang} setLang={setLang} label={t('languageLabel')}/>
+      <div className="lp-top-actions">
+        {config?.demoEnabled&&<button className="lp-ghost" disabled={busy} onClick={openDemo} aria-label={t('demo')} title={t('demo')}><FlaskConical size={15}/><span>{t('demo')}</span></button>}
+        <button className="lp-solid" onClick={()=>setDialog('garage')}>{t('myGarage')}</button>
+      </div>
     </header>
-    <section className="studio" id="top"><div className="studio-copy">
-      <span className="overline"><span className="accent-rule"/> Vehicle intelligence</span>
-      <h1>Your car,<br/><em>in focus.</em></h1>
-      <p>Turn the readings behind your dashboard into a record of every drive, warning light and service visit.</p>
-      <div className="button-row"><button className="primary" onClick={()=>setDialog('garage')}>Open my garage</button>
-      {config?.demoEnabled&&<button className="secondary" disabled={busy} onClick={openDemo}><FlaskConical size={16}/>Explore the demo fleet</button>}</div>
-      {error&&!dialog&&<p className="error" role="alert">{error}</p>}
-    </div><div className="studio-art"><div className="studio-ring"/><img src={carImage} alt="Blue hatchback in profile" width="1774" height="887"/>
-      <div className="studio-caption"><span>YAZZY / GARAGE VIEW</span><span>OBD-II</span></div></div></section>
-    <section className="story" id="how"><div className="overline"><Radio size={16}/> How it works</div>
-      <h2>From the engine,<br/>to your phone,<br/><em>to your garage.</em></h2>
-      <div className="story-steps">{[
-        [Bluetooth,'Connect','Plug the adapter into the diagnostic port and pair it with Yazzy on your phone.'],
-        [Waypoints,'Record','As you drive, your phone records supported readings and groups them into trips.'],
-        [CarFront,'Review','Sign in here with your phone account to see the same car, its history and the evidence behind each finding.']
-      ].map(([IconValue,title,copy])=>{const Icon=IconValue as typeof Bluetooth;return <article key={String(title)}><Icon/><h3>{String(title)}</h3><p>{String(copy)}</p></article>})}</div>
+    <DotNav t={t} active={active}/>
+
+    <section className="lp-hero" id="top" aria-labelledby="hero-title">
+      <h1 id="hero-title" className="lp-word" aria-label="Yazzy">{'YAZZY'.split('').map((c, i) => <span key={i} style={{'--i': i} as CSSProperties} aria-hidden="true">{c}</span>)}</h1>
+      <p className="lp-hero-line">{t('heroLine')}</p>
+      {error&&!dialog&&<p className="lp-error" role="alert">{error}</p>}
+      <HeroPhone t={t}/>
+      <a className="lp-scroll" href="#tour" onClick={e=>{e.preventDefault();document.getElementById('tour')?.scrollIntoView({behavior:'smooth'});}}><ChevronDown size={16}/>{t('scroll')}</a>
     </section>
-    <section className="adapter-guide" id="adapter"><div><span className="overline"><CircuitBoard size={16}/> Adapter guide</span><h2>Meet the<br/>OBD-II port.</h2></div>
-      <div><p>OBD-II means on-board diagnostics. Your car already uses this system to monitor its engine and emissions. A small reader plugs into the diagnostic socket, usually below the steering wheel.</p>
-      <p>Yazzy asks the car for readings such as speed, engine temperature and stored trouble codes. The adapter passes them to your phone over Bluetooth. Your phone uploads those readings to your Yazzy account. You can unplug the reader when you finish. The fault controls on this website operate only on virtual cars in the demo fleet.</p>
-      <h3>Choosing a reader</h3><p>Yazzy targets the Vgate iCar Pro BLE 4.0. Check the BLE version and your vehicle’s compatibility before buying. Physical qualification with Yazzy is still in progress.</p>
-      <a className="secondary" href="https://www.vgatemall.com/products-detail/i-9/" target="_blank" rel="noreferrer">Buy from Vgate</a></div>
+
+    <Tour t={t}/>
+
+    <section className="lp-finder" id="finder" aria-labelledby="finder-title">
+      <div className="lp-finder-head">
+        <span className="lp-over">{t('finderOverline')}</span>
+        <h2 id="finder-title">{t('finderTitle')}</h2>
+        <p>{t('finderText')}</p>
+      </div>
+      <Finder t={t} lang={lang}/>
     </section>
-    <footer><span className="wordmark"><Activity/>yazzy</span><a href="#top">Back to top</a></footer>
+
+    <footer className="lp-foot"><span className="lp-foot-word"><Activity size={18}/>YAZZY</span><p>{t('footerNote')}</p><a href="#top">{t('backToTop')}</a></footer>
+
     {dialog&&<dialog className="entry-dialog" ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={()=>setDialog(null)} aria-labelledby="entry-title">
-      <button className="close-entry" aria-label="Close dialog" onClick={()=>setDialog(null)}>×</button>
-      <span className="overline">{dialog==='garage'?'Personal workspace':'Simulation workspace'}</span>
-      <h2 id="entry-title">{dialog==='garage'?'Sign in to your garage':'Open the demo fleet'}</h2>
-      <p>{dialog==='garage'?'Use the email and password you use in the Yazzy mobile app.':'Enter the access password for this demo.'}</p>
-      <form onSubmit={submit}>{dialog==='garage'&&<label>Email<input autoFocus name="email" type="email" autoComplete="username" required/></label>}
-      <label>{dialog==='garage'?'Password':'Access password'}<input name="password" type="password" autoComplete="current-password" required/></label>
+      <button className="close-entry" aria-label={t('close')} onClick={()=>setDialog(null)}>×</button>
+      <span className="overline">{t(dialog==='garage'?'signInOverline':'demoOverline')}</span>
+      <h2 id="entry-title">{t(dialog==='garage'?'signInTitle':'demoTitle')}</h2>
+      <p>{t(dialog==='garage'?'signInText':'demoText')}</p>
+      <form onSubmit={submit}>{dialog==='garage'&&<label>{t('email')}<input autoFocus name="email" type="email" autoComplete="username" required/></label>}
+      <label>{t(dialog==='garage'?'password':'accessPassword')}<input name="password" type="password" autoComplete="current-password" required/></label>
       {error&&<p className="error" role="alert">{error}</p>}
-      <button disabled={busy} className="primary wide">{busy?'Opening…':dialog==='garage'?'Sign in':'Open fleet'}</button></form>
-      {dialog==='garage'&&config?.oidcEnabled&&<a className="text-button" href="/api/v1/auth/login">Sign in with your organisation</a>}
+      <button disabled={busy} className="primary wide">{busy?t('opening'):t(dialog==='garage'?'signIn':'openFleet')}</button></form>
+      {dialog==='garage'&&config?.oidcEnabled&&<a className="text-button" href="/api/v1/auth/login">{t('orgSignIn')}</a>}
     </dialog>}
   </main>;
 }

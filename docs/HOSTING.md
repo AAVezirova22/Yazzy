@@ -81,3 +81,6 @@ their recorder must be reset (Drive › Reset recorder) and paired again, becaus
 | `ADVISOR_API_KEY` | optional: a DeepSeek API key (platform.deepseek.com); turns on the language model in the assistant, which then reads the car's current data; without it the assistant shows the evidence cards as they are |
 | `ADVISOR_URL` | optional: another OpenAI-compatible chat-completions URL; empty means `https://api.deepseek.com/chat/completions` |
 | `ADVISOR_MODEL` | optional: the model name; empty means `deepseek-flash` (DeepSeek V4.1 Flash) |
+| `OBD_AI_URL` | optional: OpenAI-compatible chat-completions URL for the landing page's OBD finder; empty means Pollinations' free keyless endpoint `https://text.pollinations.ai/openai`, which allows one reply per 45 s for the whole server (between replies the finder answers from its rules) |
+| `OBD_AI_KEY` | optional: key for `OBD_AI_URL` (a free OpenRouter, Groq or Pollinations key lifts the 45 s limit) |
+| `OBD_AI_MODEL` | optional: model name; empty means `openai` (Pollinations' free model) |

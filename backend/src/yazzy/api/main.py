@@ -1208,6 +1208,7 @@ from yazzy.api.business import recorder_router  # noqa: E402
 from yazzy.api.business import router as business_router  # noqa: E402
 from yazzy.api.car_pictures import router as car_pictures_router  # noqa: E402
 from yazzy.api.members import router as members_router  # noqa: E402
+from yazzy.api.obd_finder import router as obd_finder_router  # noqa: E402
 from yazzy.api.releases import router as releases_router  # noqa: E402
 
 app.include_router(releases_router)
@@ -1216,3 +1217,4 @@ app.include_router(accounts_router)
 app.include_router(business_router)
 app.include_router(recorder_router)
 app.include_router(members_router)
+app.include_router(obd_finder_router)

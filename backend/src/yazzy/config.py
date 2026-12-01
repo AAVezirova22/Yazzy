@@ -40,6 +40,11 @@ class Settings:
     rebuild_delay_seconds: float = float(os.getenv("YAZZY_REBUILD_DELAY_SECONDS", "300"))
     # carimage.dev key for VIN decoding and car pictures (yazzy.modules.garage.car_picture); off when empty.
     car_image_api_key: str = os.getenv("CAR_IMAGE_API_KEY", "")
+    # The landing page's OBD finder (yazzy.modules.obd_finder.service): any OpenAI-compatible chat-completions API.
+    # Empty URL and key use Pollinations' free, keyless endpoint.
+    obd_ai_url: str = os.getenv("OBD_AI_URL", "")
+    obd_ai_key: str = os.getenv("OBD_AI_KEY", "").strip()
+    obd_ai_model: str = os.getenv("OBD_AI_MODEL", "")
 
     @property
     def allowed_web_origins(self) -> tuple[str, ...]:
