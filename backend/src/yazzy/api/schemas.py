@@ -61,6 +61,7 @@ class RebuildInput(Contract):
 class Enrollment(Contract):
     vehicle_id: Identifier
     name: str = Field(default="Vgate iCar Pro phone collector", min_length=1, max_length=100)
+    replace_existing: bool = True
 
 
 class AssignmentInput(Contract):

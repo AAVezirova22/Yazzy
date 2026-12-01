@@ -15,7 +15,22 @@ const RETIRED=['https://yazzy-api.onrender.com'];
 // demo: the shared garage of the app before accounts; it is only kept so the first account can take it over.
 type Mode='account'|'demo'|'oidc';
 export type Account={id:string;email:string;name:string};
-const st={api:defaultApi,mode:null as Mode|null,token:'',csrf:'',login:null as Promise<void>|null,account:null as Account|null};
+export type Access={role:string;businessOnly?:boolean};
+export const businessErrors:Record<string,string>={
+ INVALID_INVITATION:'This invitation is invalid, expired or already used. Check the code and e-mail.',
+ PASSWORD_TOO_SHORT:'The password needs at least 8 characters.',
+ ALREADY_A_MEMBER:'This person is already a member of this workspace.',
+ INVITATION_CHANGED:'The invitation changed. Reload and try again.',
+ INVITATION_NOT_FOUND:'This invitation is no longer available.',
+ MEMBER_NOT_FOUND:'This member is no longer available.',
+ WORKSPACE_NOT_FOUND:'This workspace is no longer available.',
+ PRIMARY_SOURCE_ALREADY_ASSIGNED:'That vehicle already has a recorder. Unassign it before moving another recorder there.',
+ OVERLAPPING_ASSIGNMENT:'This change overlaps a scheduled device assignment.',
+ VEHICLE_NOT_FOUND:'This vehicle is no longer available.',
+ DEVICE_NOT_FOUND:'This device is no longer available.',
+ ROLE_ACCESS_DENIED:'Your role does not allow this action.',
+};
+const st={api:defaultApi,mode:null as Mode|null,token:'',csrf:'',login:null as Promise<void>|null,account:null as Account|null,access:null as Access|null};
 let onExpired:(()=>void)|null=null;
 
 /** Trims, adds https:// when no scheme is typed and drops trailing slashes. */
@@ -52,6 +67,11 @@ export const server={
  get api(){return st.api;},
  get mode(){return st.mode;},
  get account(){return st.account;},
+ get access(){return st.access;},
+ rememberAccess(access:Access){
+  st.access=access;
+  if(st.mode==='account')void SecureStore.setItemAsync('yazzy-access-policy',JSON.stringify(access)).catch(()=>{});
+ },
  /** Called when the server no longer accepts the account's token (signed out elsewhere, expired). */
  onExpired(fn:(()=>void)|null){onExpired=fn;},
  /** The saved connection, read once at launch. No network: the app opens at once and signs in lazily if needed. */
@@ -63,7 +83,11 @@ export const server={
    await Promise.all(['yazzy-vehicle','yazzy-configured','yazzy-csrf'].map(k=>SecureStore.deleteItemAsync(k).catch(()=>{})));
   }
   const account=await SecureStore.getItemAsync('yazzy-account-token'),access=await SecureStore.getItemAsync('yazzy-access');
-  if(account){st.mode='account';st.token=account;try{st.account=JSON.parse(await SecureStore.getItemAsync('yazzy-account')||'null');}catch{st.account=null;}}
+  if(account){
+   st.mode='account';st.token=account;
+   try{st.account=JSON.parse(await SecureStore.getItemAsync('yazzy-account')||'null');}catch{st.account=null;}
+   try{st.access=JSON.parse(await SecureStore.getItemAsync('yazzy-access-policy')||'null');}catch{st.access=null;}
+  }
   else if(access){st.mode='oidc';st.token=access;}
   else if(await SecureStore.getItemAsync('yazzy-sandbox')==='1'){st.mode='demo';st.token='LOCAL_DEMO';st.csrf=await SecureStore.getItemAsync('yazzy-csrf')||'';}
   return st.mode;
@@ -79,13 +103,13 @@ export const server={
   await SecureStore.setItemAsync('yazzy-csrf',csrf);
   await SecureStore.setItemAsync('yazzy-sandbox','1');
   await SecureStore.deleteItemAsync('yazzy-access').catch(()=>{});
-  Object.assign(st,{api,mode:'demo',token:'LOCAL_DEMO',csrf});
+  Object.assign(st,{api,mode:'demo',token:'LOCAL_DEMO',csrf,access:null});
  },
  async signInWithToken(address:string,token:string,refresh?:string){
   const api=normaliseApi(address);
   await SecureStore.setItemAsync('yazzy-api',api);await SecureStore.setItemAsync('yazzy-access',token);
   if(refresh)await SecureStore.setItemAsync('yazzy-refresh',refresh);
-  Object.assign(st,{api,mode:'oidc',token});
+  Object.assign(st,{api,mode:'oidc',token,access:null});
  },
  /** Creates an account. A phone still signed in to the old shared garage asks to keep it (only the first account
   * on the server gets it). Returns true for a new account, so the app can welcome it. */
@@ -101,28 +125,49 @@ export const server={
   const r=await request(api+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
   await this.accountSignedIn(api,r);
  },
+ async acceptInvitation(email:string,password:string,name:string,code:string,address?:string){
+  const api=normaliseApi(address||st.api);
+  const r=await request(api+'/api/v1/auth/invitations/accept',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email,password,name,code})});
+  await this.accountSignedIn(api,r);
+ },
+ async selectWorkspace(tenantId:string){
+  const api=st.api;
+  const r=await request(api+'/api/v1/auth/workspaces/select',{method:'POST',headers:{Authorization:'Bearer '+st.token,'Content-Type':'application/json'},
+   body:JSON.stringify({tenantId})});
+  await this.accountSignedIn(api,r);
+ },
  async accountSignedIn(api:string,r:Response){
   const data=await r.json().catch(()=>({}));
   if(!r.ok){
    const code=data?.detail?.code;
    if(r.status===429)throw new Error(t('Too many wrong passwords. Try again in {n} min.',{n:Math.max(1,Math.ceil((Number(data?.detail?.retryAfter)||60)/60))}));
    throw new Error(code==='INVALID_LOGIN'?t('Wrong e-mail or password.'):code==='EMAIL_TAKEN'?t('An account with this e-mail already exists. Sign in instead.')
-    :code==='INVALID_EMAIL'?t('Enter a valid e-mail address.'):r.status===422?t('The password needs at least 8 characters.'):t('The server could not sign you in (HTTP {status}).',{status:r.status}));
+    :code==='INVALID_EMAIL'?t('Enter a valid e-mail address.'):businessErrors[code]?t(businessErrors[code]):r.status===422?t('The password needs at least 8 characters.'):t('The server could not sign you in (HTTP {status}).',{status:r.status}));
   }
   const previous=await SecureStore.getItemAsync('yazzy-api')||defaultApi;
   // Another workspace holds other cars: start from an empty cache and pick a car again.
-  if(api!==previous||data.tenantId!==await SecureStore.getItemAsync('yazzy-tenant')){await clearCache();await Promise.all(['yazzy-vehicle','yazzy-configured'].map(k=>SecureStore.deleteItemAsync(k).catch(()=>{})));}
+  const [tenant,savedAccount]=await Promise.all(['yazzy-tenant','yazzy-account'].map(key=>SecureStore.getItemAsync(key)));
+  if(api!==previous||data.tenantId!==tenant||savedAccount!==JSON.stringify(data.account)){
+   Object.assign(st,{mode:null,token:''});
+   await clearCache();
+   await Promise.all(['yazzy-vehicle','yazzy-configured'].map(k=>SecureStore.deleteItemAsync(k).catch(()=>{})));
+  }
   await SecureStore.setItemAsync('yazzy-api',api);await SecureStore.setItemAsync('yazzy-tenant',String(data.tenantId||''));
   await SecureStore.setItemAsync('yazzy-account-token',data.token);await SecureStore.setItemAsync('yazzy-account',JSON.stringify(data.account));
   if(data.new)await SecureStore.setItemAsync('yazzy-welcome','1');
+  else await SecureStore.deleteItemAsync('yazzy-welcome').catch(()=>{});
   await Promise.all(['yazzy-sandbox','yazzy-access','yazzy-refresh','yazzy-csrf','yazzy-access-password'].map(k=>SecureStore.deleteItemAsync(k).catch(()=>{})));
-  Object.assign(st,{api,mode:'account',token:data.token,csrf:'',account:data.account});
+  const access:Access|null=data.role?{role:data.role,businessOnly:!!data.businessOnly}:null;
+  if(access)await SecureStore.setItemAsync('yazzy-access-policy',JSON.stringify(access)).catch(()=>{});
+  else await SecureStore.deleteItemAsync('yazzy-access-policy').catch(()=>{});
+  Object.assign(st,{api,mode:'account',token:data.token,csrf:'',account:data.account,access});
  },
  /** Signs this phone out of its account; the e-mail and password sign it in again. */
  async signOut(){
   if(st.mode==='account')request(st.api+'/api/v1/auth/sign-out',{method:'POST',headers:{Authorization:'Bearer '+st.token}},10000).catch(()=>{});
-  await Promise.all(['yazzy-account-token','yazzy-account','yazzy-sandbox','yazzy-access','yazzy-refresh','yazzy-csrf'].map(k=>SecureStore.deleteItemAsync(k).catch(()=>{})));
-  Object.assign(st,{mode:null,token:'',csrf:'',account:null});
+  Object.assign(st,{mode:null,token:'',csrf:'',account:null,access:null});
+  await Promise.all([clearCache(),...['yazzy-account-token','yazzy-account','yazzy-sandbox','yazzy-access','yazzy-refresh','yazzy-csrf','yazzy-vehicle','yazzy-access-policy'].map(k=>SecureStore.deleteItemAsync(k).catch(()=>{}))]);
  },
  /** Forgets the sign-in but keeps the address, so connecting again only needs the button. */
  async disconnect(){
@@ -131,13 +176,24 @@ export const server={
   Object.assign(st,{mode:null,token:'',csrf:''});
  },
  async call(path:string,body?:unknown,method?:'PATCH'|'PUT'|'DELETE'){
-  const send=()=>request(st.api+'/api/v1'+path,{method:method||(body?'POST':'GET'),credentials:'include',
-   headers:{...(st.mode==='demo'?{'X-CSRF-Token':st.csrf}:{Authorization:'Bearer '+st.token}),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const {api,mode,token}=st;
+  const assertCurrent=()=>{
+   if(st.api!==api||st.token!==token||st.mode!==mode)throw Object.assign(new Error(t('The workspace changed. Try again.')),{code:'SESSION_CHANGED'});
+  };
+  const send=async()=>{
+   try{return await request(api+'/api/v1'+path,{method:method||(body?'POST':'GET'),credentials:'include',
+    headers:{...(mode==='demo'?{'X-CSRF-Token':st.csrf}:{Authorization:'Bearer '+token}),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});}
+   catch(e){assertCurrent();throw e;}
+  };
   let r=await send(),value=await r.json().catch(()=>({}));
   // The session cookie lasts 8 hours; after that (or after a reinstall) sign back in once and repeat the request.
-  if(st.mode==='demo'&&(r.status===401||value?.detail?.code==='CSRF_FAILED')){await relogin();r=await send();value=await r.json().catch(()=>({}));}
-  if(st.mode==='account'&&r.status===401){await this.signOut();onExpired?.();throw new Error(t('Your sign-in has expired. Sign in again.'));}
-  if(!r.ok)throw new Error(typeof value?.detail?.code==='string'?value.detail.code:t('Request failed (HTTP {status})',{status:r.status}));
+  if(mode==='demo'&&st.mode===mode&&st.api===api&&(r.status===401||value?.detail?.code==='CSRF_FAILED')){await relogin();r=await send();value=await r.json().catch(()=>({}));}
+  assertCurrent();
+  const code=value?.detail?.code;
+  if(st.mode==='account'&&(r.status===401||code==='MEMBERSHIP_REVOKED')){
+   await server.signOut();onExpired?.();throw Object.assign(new Error(t('Your sign-in has expired. Sign in again.')),{code:'SESSION_CHANGED'});
+  }
+  if(!r.ok)throw Object.assign(new Error(typeof code==='string'?code:t('Request failed (HTTP {status})',{status:r.status})),{code,status:r.status});
   return value;
  },
 };
@@ -145,12 +201,19 @@ export const server={
 // Last-known server data on the phone, so every screen opens instantly (even while the server wakes up) and refreshes behind.
 const dir=FileSystem.documentDirectory?FileSystem.documentDirectory+'yazzy-cache/':null;
 let made:Promise<unknown>|null=null;
+let cacheWrites=Promise.resolve();
 export async function readCache<T>(key:string):Promise<T|null>{
  if(!dir)return null;
  try{return JSON.parse(await FileSystem.readAsStringAsync(dir+key+'.json')) as T;}catch{return null;}
 }
-export async function writeCache(key:string,value:unknown){
- if(!dir)return;
- try{if(!made)made=FileSystem.makeDirectoryAsync(dir,{intermediates:true}).catch(()=>{});await made;await FileSystem.writeAsStringAsync(dir+key+'.json',JSON.stringify(value));}catch{/* a cache miss only costs a network round trip */}
+export function writeCache(key:string,value:unknown){
+ if(!dir)return Promise.resolve();
+ cacheWrites=cacheWrites.then(async()=>{
+  try{if(!made)made=FileSystem.makeDirectoryAsync(dir,{intermediates:true}).catch(()=>{});await made;await FileSystem.writeAsStringAsync(dir+key+'.json',JSON.stringify(value));}catch{/* a cache miss only costs a network round trip */}
+ });
+ return cacheWrites;
 }
-export async function clearCache(){if(dir)await FileSystem.deleteAsync(dir,{idempotent:true}).catch(()=>{});made=null;}
+export function clearCache(){
+ cacheWrites=cacheWrites.then(async()=>{if(dir)await FileSystem.deleteAsync(dir,{idempotent:true}).catch(()=>{});made=null;});
+ return cacheWrites;
+}

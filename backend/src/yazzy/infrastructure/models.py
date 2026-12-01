@@ -54,8 +54,21 @@ class Membership(Base):
     tenant_id: Mapped[str] = mapped_column(ForeignKey("organisations.id"))
     role: Mapped[str]
     active: Mapped[bool] = mapped_column(default=True)
+    business_only: Mapped[bool] = mapped_column(default=False)
     vehicle_ids: Mapped[list] = mapped_column(JSON, default=list)
     __table_args__ = (UniqueConstraint("subject", "tenant_id"),)
+
+
+class BusinessInvitation(Base):
+    __tablename__ = "business_invitations"
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("organisations.id"))
+    email: Mapped[str]
+    role: Mapped[str]
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    expires_at: Mapped[float]
+    closed_at: Mapped[float | None]
+    __table_args__ = (UniqueConstraint("tenant_id", "email"),)
 
 
 class LoginSession(Base):

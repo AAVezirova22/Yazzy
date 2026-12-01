@@ -29,9 +29,15 @@ class Context:
     subject: str
     role: str
     vehicle_ids: tuple[str, ...] = ()
+    business_only: bool = False
+
+    @classmethod
+    def from_member(cls, member: Membership):
+        return cls(member.tenant_id, member.subject, member.role, tuple(member.vehicle_ids), member.business_only)
 
 
 MANAGERS = {"OWNER", "FLEET_OWNER", "FLEET_MANAGER"}
+OWNERS = {"OWNER", "FLEET_OWNER"}
 
 
 def require_role(ctx: Context, roles=MANAGERS):
@@ -41,8 +47,12 @@ def require_role(ctx: Context, roles=MANAGERS):
 
 def vehicle_scope(query, ctx):
     query = query.where(Vehicle.tenant_id == ctx.tenant_id)
+    if ctx.business_only:
+        query = query.where(Vehicle.category == "BUSINESS")
     if ctx.role not in MANAGERS:
         query = query.where(Vehicle.id.in_(ctx.vehicle_ids))
+        if ctx.business_only:
+            query = query.where(Vehicle.archived.is_(False))
     return query
 
 
@@ -150,7 +160,7 @@ def authenticate(request: Request, db=Depends(get_db, scope="function")) -> Cont
     if member is None or not member.active:
         fail("MEMBERSHIP_REVOKED", 403)
     set_tenant(db, member.tenant_id)
-    return Context(member.tenant_id, member.subject, member.role, tuple(member.vehicle_ids))
+    return Context.from_member(member)
 
 
 def device_auth(request: Request, db=Depends(get_db, scope="function")) -> Device:

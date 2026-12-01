@@ -1,7 +1,7 @@
 """Accounts: register and sign in with e-mail and password; the app keeps a long-lived token for fingerprint and
 face unlock on the phone.
 
-Each account owns one workspace (an organisation) and is its OWNER. The first account registered from a phone
+Accounts can also join Business workspaces through invitations. The first account registered from a phone
 that is signed in to the shared "personal-sandbox" workspace (the app before accounts existed) takes that
 workspace over, so its car and trips stay; every other account starts with an empty garage.
 """
@@ -14,12 +14,13 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import case, select
 
 from yazzy.config import settings
 from yazzy.infrastructure.db import get_db
 from yazzy.infrastructure.models import Account, LoginSession, Membership, Organisation
-from yazzy.modules.identity.policy import authenticate, digest, fail, new_session
+from yazzy.modules.identity.policy import OWNERS, authenticate, digest, fail, new_session
+from yazzy.modules.telemetry.contracts import Identifier
 
 router = APIRouter(prefix="/api/v1/auth")
 TOKEN_DAYS = 180
@@ -38,6 +39,37 @@ class Register(BaseModel):
 class Login(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=200)
+
+
+class WorkspaceSelection(BaseModel):
+    tenantId: Identifier
+
+
+class WorkspaceView(BaseModel):
+    tenantId: str
+    name: str
+    role: str
+    current: bool
+
+
+class AccountView(BaseModel):
+    id: str
+    email: str
+    name: str
+
+
+class AccountSession(BaseModel):
+    token: str
+    account: AccountView
+    tenantId: str
+    role: str
+    businessOnly: bool
+    new: bool
+
+
+class BrowserSession(BaseModel):
+    tenantId: str
+    csrfToken: str
 
 
 def hash_password(password: str) -> str:
@@ -83,10 +115,10 @@ def shared_session(request: Request, db) -> bool:
 def signed_in(db, account: Account, member: Membership, new: bool) -> dict:
     token, _ = new_session(db, member, lifetime=TOKEN_DAYS * 86400)
     return {"token": token, "account": {"id": account.id, "email": account.email, "name": account.name},
-            "tenantId": member.tenant_id, "new": new}
+            "tenantId": member.tenant_id, "role": member.role, "businessOnly": member.business_only, "new": new}
 
 
-@router.post("/register", status_code=201)
+@router.post("/register", status_code=201, response_model=AccountSession)
 def register(data: Register, request: Request, db=Depends(get_db, scope="function")):
     throttle(request)
     email = data.email.strip().lower()
@@ -113,7 +145,7 @@ def register(data: Register, request: Request, db=Depends(get_db, scope="functio
     return signed_in(db, account, member, new=True)
 
 
-@router.post("/login")
+@router.post("/login", response_model=AccountSession | BrowserSession)
 def login(data: Login, request: Request, response: Response, browser: bool = False, db=Depends(get_db, scope="function")):
     from yazzy.api.main import login_failed
 
@@ -125,7 +157,13 @@ def login(data: Login, request: Request, response: Response, browser: bool = Fal
         login_failed(address)
         time.sleep(1)  # slows password guessing; runs in the threadpool
         fail("INVALID_LOGIN", 401)
-    member = db.scalar(select(Membership).where(Membership.subject == subject(account), Membership.active.is_(True)))
+    member = db.scalar(
+        select(Membership)
+        .where(Membership.subject == subject(account), Membership.active.is_(True))
+        .order_by(case((Membership.role.in_(OWNERS), 0), else_=1), Membership.id)
+        .limit(1)
+        .with_for_update()
+    )
     if not member:
         fail("MEMBERSHIP_REVOKED", 403)
     if browser:
@@ -143,6 +181,37 @@ def whoami(ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
     account = db.get(Account, ctx.subject.removeprefix("account:"))
     return {"account": {"id": account.id, "email": account.email, "name": account.name} if account else None,
             "tenantId": ctx.tenant_id}
+
+
+@router.get("/workspaces", response_model=list[WorkspaceView])
+def workspaces(ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
+    rows = db.execute(
+        select(Membership, Organisation)
+        .join(Organisation, Membership.tenant_id == Organisation.id)
+        .where(Membership.subject == ctx.subject, Membership.active.is_(True))
+        .order_by(Organisation.name, Organisation.id)
+    )
+    return [
+        {"tenantId": org.id, "name": org.name, "role": member.role, "current": org.id == ctx.tenant_id}
+        for member, org in rows
+    ]
+
+
+@router.post("/workspaces/select", response_model=AccountSession)
+def select_workspace(data: WorkspaceSelection, request: Request, ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
+    if not request.headers.get("authorization", "").startswith("Bearer "):
+        fail("AUTHENTICATION_REQUIRED", 401)
+    account = db.get(Account, ctx.subject.removeprefix("account:")) if ctx.subject.startswith("account:") else None
+    if not account:
+        fail("ROLE_ACCESS_DENIED", 403)
+    member = db.scalar(
+        select(Membership).where(
+            Membership.subject == ctx.subject, Membership.tenant_id == data.tenantId, Membership.active.is_(True),
+        ).with_for_update()
+    )
+    if not member:
+        fail("WORKSPACE_NOT_FOUND", 404)
+    return signed_in(db, account, member, new=False)
 
 
 @router.post("/sign-out")

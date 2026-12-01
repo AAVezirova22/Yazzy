@@ -2,6 +2,7 @@ import {memo,useEffect,useState} from 'react';
 import {ActivityIndicator,Alert,Platform,PermissionsAndroid,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
+import type {components} from '@yazzy/api-client';
 import {c,F,mono,radius,ui} from '../theme';
 import {Button,Check,Chip,Icon,IconTile,Notice,ScreenHeader,Segment,useAction} from '../kit';
 import {LightSurface} from '../LightSurface';
@@ -9,13 +10,15 @@ import {server} from '../server';
 import {t} from '../i18n';
 import {Recorder,knownChannels,pickChannels,type Characteristic,type Peripheral,type RecorderSnapshot} from '../../modules/yazzy-recorder/src';
 
-type Props={vehicle:any;selected:string;api:string;snapshot:RecorderSnapshot;view:'Record'|'Connect';padBottom:number;onView:(v:string)=>void;refreshSnapshot:()=>Promise<void>};
+type Props={vehicle:any;selected:string;api:string;snapshot:RecorderSnapshot;view:'Record'|'Connect';padBottom:number;onView:(v:string)=>void;refreshSnapshot:()=>Promise<void>;driver:boolean};
+type Assignment=components['schemas']['RecorderAssignment'];
+type Collector=Assignment&{deviceToken:string};
 
 async function permissions(){if(Platform.OS==='android'){await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,...(Number(Platform.Version)>=33?[PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS]:[])]);}}
 const short=(uuid:string)=>uuid.slice(4,8);
 
 /** Live readings and recording controls, plus picking the Bluetooth adapter and its data channel. */
-export const DriveTab=memo(function DriveTab({vehicle,selected,api,snapshot,view,padBottom,onView,refreshSnapshot}:Props){
+export const DriveTab=memo(function DriveTab({vehicle,selected,api,snapshot,view,padBottom,onView,refreshSnapshot,driver}:Props){
  const insets=useSafeAreaInsets(),[busy,run]=useAction();
  const [peripherals,setPeripherals]=useState<Peripheral[]>([]),[peripheral,setPeripheral]=useState(''),[characteristics,setCharacteristics]=useState<Characteristic[]>([]),[write,setWrite]=useState<Characteristic|null>(null),[notify,setNotify]=useState<Characteristic|null>(null);
  // Restore the adapter and the write/notify choice from the last session so they never have to be picked again.
@@ -25,21 +28,51 @@ export const DriveTab=memo(function DriveTab({vehicle,selected,api,snapshot,view
  useEffect(()=>{if(!peripheral||!write||!notify)return;const p=peripherals.find(x=>x.id===peripheral);if(p)SecureStore.setItemAsync('yazzy-adapter',JSON.stringify({peripheral:p,characteristics,write,notify})).catch(()=>{});},[peripheral,write,notify]);
 
  async function start(){
-  const key=JSON.stringify([api,selected,peripheral,write?.service,write?.uuid,notify?.service,notify?.uuid]);
-  if(snapshot.configured&&(!(write&&notify&&peripheral)||await SecureStore.getItemAsync('yazzy-configured')===key)){await permissions();await Recorder.start();return;}
   if(!selected)throw new Error(t('No vehicle selected. On Home, tap the switch button and pick or add a vehicle.'));
+  const key=[api,selected,peripheral,write?.service,write?.uuid,notify?.service,notify?.uuid];
+  const [storedKey,saved]=await Promise.all([SecureStore.getItemAsync('yazzy-configured'),readCollector('collector-'+selected)]);
+  const configured:unknown[]=JSON.parse(storedKey||'[]');
+  const sameVehicle=configured[0]===api?configured[1]===selected:configured[0]===selected;
+  const paired=snapshot.configured&&sameVehicle&&(!(write&&notify&&peripheral)||
+   JSON.stringify(configured.slice(0,key.length))===JSON.stringify(key));
+  const startPaired=async()=>{await permissions();await Recorder.start();};
+  const business=vehicle?.category==='BUSINESS';
+  let collector=saved;
+  if(business){
+   let assignment:Assignment|null;
+   try{({assignment}=await server.call('/vehicles/'+selected+'/recorder-assignment'));}
+   catch(e){
+    const error=e as {status?:number;code?:string};
+    if(paired&&((!error.status&&!error.code)||(error.status===404&&!error.code))){await startPaired();return;}
+    throw e;
+   }
+   if(assignment){
+    let enrolled=saved?.deviceId===assignment.deviceId?saved:await readCollector('collector-device-'+assignment.deviceId);
+    if(!enrolled&&configured[0]===api&&typeof configured[1]==='string')enrolled=await readCollector('collector-'+configured[1]);
+    if(enrolled?.deviceId!==assignment.deviceId)throw new Error(t('This vehicle is assigned to another recorder phone.'));
+    if(paired&&(configured[key.length]===assignment.assignmentId||
+     (configured.length===key.length&&saved?.assignmentId===assignment.assignmentId))){
+     // Keep a device lookup for pairings created by older app versions so the same phone can follow a move.
+     await SecureStore.setItemAsync('collector-device-'+enrolled.deviceId,JSON.stringify(enrolled));
+     await startPaired();return;
+    }
+    collector={...enrolled,...assignment};
+   }else if(driver||saved){
+    throw new Error(t('Ask a workspace owner or fleet manager to assign a recorder to this vehicle.'));
+   }
+  }else if(paired){await startPaired();return;}
   if(!peripheral)throw new Error(t('No adapter selected. On Drive › Adapter, scan and tap your adapter.'));
   if(!write||!notify)throw new Error(t('Pick one write and one notify characteristic from the same service on Drive › Adapter.'));
   if(write.service!==notify.service)throw new Error(t('Write and notify must come from the same service. Re-pick them on Drive › Adapter.'));
-  const saved=await SecureStore.getItemAsync('collector-'+selected);const enrol=saved?JSON.parse(saved):await server.call('/devices/enrolments',{vehicleId:selected});
-  await SecureStore.setItemAsync('collector-'+selected,JSON.stringify(enrol));
+  const enrol:Collector=collector||await server.call('/devices/enrolments',{vehicleId:selected,replaceExisting:!business});
+  await Promise.all([SecureStore.setItemAsync('collector-'+selected,JSON.stringify(enrol)),SecureStore.setItemAsync('collector-device-'+enrol.deviceId,JSON.stringify(enrol))]);
   try{await Recorder.configure({apiUrl:api,deviceId:enrol.deviceId,assignmentId:enrol.assignmentId,deviceToken:enrol.deviceToken,peripheralId:peripheral,serviceUuid:write.service,writeUuid:write.uuid,notifyUuid:notify.uuid});}
   catch(e){
    // Readings queued for an earlier pairing (another server, or another car) cannot be sent under this one.
    if(!/queued samples/i.test((e as Error).message))throw e;
-   throw new Error(t('This phone still holds {n} readings from its previous pairing, and they cannot be sent to this server. Tap "Reset recorder (discard queue)" below to drop them, then start again.',{n:snapshot.queued}));
+   throw new Error(t('Upload the readings from the previous pairing before starting with a new assignment.'));
   }
-  await SecureStore.setItemAsync('yazzy-configured',key);await permissions();await Recorder.start();
+  await SecureStore.setItemAsync('yazzy-configured',JSON.stringify([...key,enrol.assignmentId]));await startPaired();
  }
 
  const live=snapshot.recording&&snapshot.connected,recommended=pickChannels(characteristics),waiting=snapshot.recording&&!snapshot.connected;
@@ -133,6 +166,11 @@ export const DriveTab=memo(function DriveTab({vehicle,selected,api,snapshot,view
   </>}
  </ScrollView>;
 });
+
+async function readCollector(key:string):Promise<Collector|null>{
+ const value=await SecureStore.getItemAsync(key);
+ return value?JSON.parse(value):null;
+}
 
 const s=StyleSheet.create({
  circle:{width:40,height:40,borderRadius:radius.md,alignItems:'center',justifyContent:'center'},

@@ -17,7 +17,7 @@ const OFF=900;
  * closes it while a slow nudge springs it home with the release speed carried over. Pulling up past the top
  * resists. The backdrop's opacity follows the sheet's position on the UI thread.
  */
-export function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>void;title:string;children:ReactNode}){
+export function Sheet({open,onClose,onHidden,title,children}:{open:boolean;onClose:()=>void;onHidden?:()=>void;title:string;children:ReactNode}){
  const insets=useSafeAreaInsets(),[mounted,setMounted]=useState(open),[height,setHeight]=useState(0);
  const y=useSharedValue(OFF),start=useSharedValue(0),snapped=haptic.snap;
  // Android does not resize an edge-to-edge modal for the keyboard, so the sheet is lifted by the keyboard's height
@@ -46,8 +46,9 @@ export function Sheet({open,onClose,title,children}:{open:boolean;onClose:()=>vo
   }),[height,onClose]);
  const sheet=useAnimatedStyle(()=>({transform:[{translateY:y.get()}]}));
  const backdrop=useAnimatedStyle(()=>({opacity:interpolate(y.get(),[0,height||OFF],[1,0],Extrapolation.CLAMP)}));
- if(!mounted)return null;
- return <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+ useEffect(()=>{if(!mounted&&Platform.OS!=='ios')onHidden?.();},[mounted,onHidden]);
+ if(!mounted&&Platform.OS!=='ios')return null;
+ return <Modal visible={mounted} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose} onDismiss={onHidden}>
   <GestureHandlerRootView style={{flex:1}}>
    <Animated.View style={[StyleSheet.absoluteFill,s.backdrop,backdrop]}>
     <Pressable accessibilityLabel={t('Close')} style={{flex:1}} onPress={onClose}/>

@@ -34,7 +34,6 @@ from yazzy.api.schemas import (
 from yazzy.config import settings
 from yazzy.infrastructure.db import get_db
 from yazzy.infrastructure.models import (
-    Assignment,
     Audit,
     Baseline,
     Device,
@@ -58,6 +57,7 @@ from yazzy.infrastructure.models import (
 )
 from yazzy.modules.advisor.model import model_client
 from yazzy.modules.advisor.service import answer, review_quote
+from yazzy.modules.fleet.devices import create_assignment, lock_device
 from yazzy.modules.fleet.service import overview, serialize
 from yazzy.modules.identity.policy import (
     audit,
@@ -281,6 +281,7 @@ def me(request: Request, ctx=Depends(authenticate), db=Depends(get_db, scope="fu
         "subject": ctx.subject,
         "tenantId": ctx.tenant_id,
         "role": ctx.role,
+        "businessOnly": ctx.business_only,
         "organisation": org.name,
         "isDemo": org.is_demo,
         "csrfToken": session.csrf if session else None,
@@ -382,7 +383,8 @@ def add_vehicle(
     org = db.get(Organisation, ctx.tenant_id)
     v = Vehicle(
         tenant_id=ctx.tenant_id,
-        **data.model_dump(),
+        **data.model_dump(exclude={"category"}),
+        category="BUSINESS" if ctx.business_only else data.category,
         origin="SIMULATED" if org.is_demo else "REAL",
         capabilities={
             "verificationStatus": "PENDING_DEVICE_TEST",
@@ -412,6 +414,8 @@ def patch_vehicle(
     v = vehicle(db, ctx, vehicle_id, write=True)
     if data.version != v.version:
         fail("STALE_VERSION", 409)
+    if ctx.business_only and "category" in data.model_fields_set and data.category != "BUSINESS":
+        fail("ROLE_ACCESS_DENIED", 403)
     for key, val in data.model_dump(exclude_unset=True).items():
         if key != "version":
             setattr(v, key, val)
@@ -446,42 +450,21 @@ def enrol(data: Enrollment, ctx=Depends(authenticate), db=Depends(get_db, scope=
     db.add(d)
     db.flush()
     # Re-enrolling a phone (after a reinstall its saved token is gone) replaces the vehicle's previous phone recorder.
-    a = create_assignment(db, ctx, d, v, time.time(), replace_source="MOBILE_OBD")
+    a = create_assignment(db, ctx, d, v, time.time(), replace_source="MOBILE_OBD" if data.replace_existing else None,
+                          business_only=ctx.business_only)
     audit(db, ctx, "DEVICE_ENROLLED", d.id)
     return {"deviceId": d.id, "assignmentId": a.id, "deviceToken": token, "validFrom": a.valid_from}
 
 
-def create_assignment(db, ctx, d, v, start, replace_source=None):
-    db.execute(select(Device).where(Device.id == d.id).with_for_update())
-    db.execute(select(Vehicle).where(Vehicle.id == v.id).with_for_update())
-    active = list(
-        db.scalars(
-            select(Assignment).where(
-                Assignment.tenant_id == ctx.tenant_id,
-                Assignment.valid_until.is_(None),
-                (Assignment.device_id == d.id) | (Assignment.vehicle_id == v.id),
-            )
-        )
-    )
-    for previous in active:
-        if previous.vehicle_id == v.id and previous.device_id != d.id:
-            other = db.get(Device, previous.device_id)
-            if not (replace_source and other and other.source == replace_source):
-                fail("PRIMARY_SOURCE_ALREADY_ASSIGNED", 409)
-            other.revoked = True
-            audit(db, ctx, "DEVICE_REPLACED", other.id)
-        if start <= previous.valid_from:
-            fail("OVERLAPPING_ASSIGNMENT", 409)
-        previous.valid_until = start
-    a = Assignment(tenant_id=ctx.tenant_id, device_id=d.id, vehicle_id=v.id, valid_from=start)
-    db.add(a)
-    db.flush()
-    return a
+def require_full_workspace(ctx):
+    require_role(ctx)
+    if ctx.business_only:
+        fail("ROLE_ACCESS_DENIED", 403)
 
 
 @app.get("/api/v1/devices")
 def devices(ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
-    require_role(ctx)
+    require_full_workspace(ctx)
     return [
         serialize(d)
         for d in db.scalars(select(Device).where(Device.tenant_id == ctx.tenant_id).limit(100))
@@ -495,8 +478,8 @@ def assign(
     ctx=Depends(authenticate),
     db=Depends(get_db, scope="function"),
 ):
-    require_role(ctx)
-    d = scoped(db, Device, ctx, device_id)
+    require_full_workspace(ctx)
+    d = lock_device(db, ctx.tenant_id, device_id)
     v = vehicle(db, ctx, data.vehicle_id, write=True)
     if d.origin != v.origin or abs(data.valid_from - time.time()) > 120:
         fail("INVALID_ASSIGNMENT_ORIGIN_OR_TIME", 422)
@@ -507,8 +490,12 @@ def assign(
 
 @app.post("/api/v1/devices/{device_id}/revoke")
 def revoke_device(device_id: str, ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
-    require_role(ctx)
-    d = scoped(db, Device, ctx, device_id)
+    require_full_workspace(ctx)
+    d = db.scalar(select(Device).where(
+        Device.id == device_id, Device.tenant_id == ctx.tenant_id,
+    ).with_for_update())
+    if not d:
+        fail("RESOURCE_NOT_FOUND", 404)
     d.revoked = True
     audit(db, ctx, "DEVICE_REVOKED", d.id)
     return {"revoked": True}
@@ -1077,6 +1064,8 @@ def export(data: ExportInput, ctx=Depends(authenticate), db=Depends(get_db, scop
 @app.get("/api/v1/jobs/{job_id}")
 def get_job(job_id: str, ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
     job = scoped(db, Job, ctx, job_id)
+    if ctx.business_only and job.kind == "SIMULATE":
+        fail("RESOURCE_NOT_FOUND", 404)
     if job.payload.get("actor") and job.payload["actor"] != ctx.subject:
         fail("RESOURCE_NOT_FOUND", 404)
     if job.payload.get("vehicleId"):
@@ -1109,7 +1098,7 @@ def events(
     ctx=Depends(authenticate),
     db=Depends(get_db, scope="function"),
 ):
-    require_role(ctx)
+    require_full_workspace(ctx)
     if organisation_id != ctx.tenant_id:
         fail("TENANT_ACCESS_DENIED", 403)
     rows = list(
@@ -1129,7 +1118,7 @@ def events(
 
 @app.get("/api/v1/audit")
 def audit_list(ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
-    require_role(ctx)
+    require_full_workspace(ctx)
     return [
         serialize(a)
         for a in db.scalars(
@@ -1174,7 +1163,7 @@ def update_privacy(
 
 @app.get("/api/v1/operations")
 def operations(ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
-    require_role(ctx)
+    require_full_workspace(ctx)
     counts = dict(
         db.execute(
             select(Job.status, func.count())
@@ -1215,11 +1204,15 @@ from yazzy.modules.fleet.simulation import install_routes  # noqa: E402
 install_routes(app)
 
 from yazzy.api.accounts import router as accounts_router  # noqa: E402
+from yazzy.api.business import recorder_router  # noqa: E402
 from yazzy.api.business import router as business_router  # noqa: E402
 from yazzy.api.car_pictures import router as car_pictures_router  # noqa: E402
+from yazzy.api.members import router as members_router  # noqa: E402
 from yazzy.api.releases import router as releases_router  # noqa: E402
 
 app.include_router(releases_router)
 app.include_router(car_pictures_router)
 app.include_router(accounts_router)
 app.include_router(business_router)
+app.include_router(recorder_router)
+app.include_router(members_router)

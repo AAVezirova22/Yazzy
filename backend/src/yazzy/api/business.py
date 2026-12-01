@@ -4,15 +4,120 @@ where a car is right now while it is being driven."""
 import time
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from yazzy.infrastructure.db import get_db
-from yazzy.infrastructure.models import Sample, Trip, Vehicle
-from yazzy.modules.identity.policy import authenticate, vehicle_scope
+from yazzy.infrastructure.models import Assignment, Device, Sample, Trip, Vehicle
+from yazzy.modules.fleet.devices import create_assignment, latest_assignment, lock_device
+from yazzy.modules.identity.policy import (
+    audit,
+    authenticate,
+    fail,
+    require_role,
+    vehicle,
+    vehicle_scope,
+)
+from yazzy.modules.telemetry.contracts import Contract, Identifier
 
 router = APIRouter(prefix="/api/v1/business")
+recorder_router = APIRouter(prefix="/api/v1/vehicles")
 LIVE_SECONDS = 120  # the phone uploads every few seconds while recording; older than this is not "now"
 DAY = 86400
+
+
+class DeviceAssignmentInput(Contract):
+    vehicle_id: Identifier | None
+
+
+class BusinessDevice(Contract):
+    id: str
+    name: str
+    vehicle_id: str | None
+    last_vehicle_name: str
+
+
+class RecorderAssignment(Contract):
+    device_id: str
+    assignment_id: str
+
+
+class VehicleRecorder(Contract):
+    assignment: RecorderAssignment | None
+
+
+def device_view(device, assignment, name):
+    return {
+        "id": device.id, "name": device.name, "lastVehicleName": name,
+        "vehicleId": assignment.vehicle_id if assignment and assignment.valid_until is None else None,
+    }
+
+
+@router.get("/devices", response_model=list[BusinessDevice])
+def business_devices(ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
+    require_role(ctx)
+    ranked = select(
+        Assignment.id,
+        func.row_number().over(partition_by=Assignment.device_id, order_by=Assignment.valid_from.desc()).label("rank"),
+    ).where(Assignment.tenant_id == ctx.tenant_id).subquery()
+    rows = db.execute(select(Device, Assignment, Vehicle.name)
+        .join(Assignment, Assignment.device_id == Device.id)
+        .join(ranked, ranked.c.id == Assignment.id)
+        .join(Vehicle, Vehicle.id == Assignment.vehicle_id)
+        .where(
+            Device.tenant_id == ctx.tenant_id, Device.revoked.is_(False), Device.origin == "REAL",
+            Assignment.tenant_id == ctx.tenant_id, Vehicle.tenant_id == ctx.tenant_id,
+            ranked.c.rank == 1, Vehicle.category == "BUSINESS",
+        )
+        .order_by(Device.name, Device.id)
+    )
+    return [device_view(device, assignment, name) for device, assignment, name in rows]
+
+
+@router.put("/devices/{device_id}/assignment", response_model=BusinessDevice)
+def change_device_assignment(
+    device_id: str, data: DeviceAssignmentInput, ctx=Depends(authenticate), db=Depends(get_db, scope="function"),
+):
+    require_role(ctx)
+    device = lock_device(db, ctx.tenant_id, device_id)
+    previous = latest_assignment(db, device)
+    source = db.get(Vehicle, previous.vehicle_id) if previous else None
+    if device.origin != "REAL" or not source or source.tenant_id != ctx.tenant_id or source.category != "BUSINESS":
+        fail("DEVICE_NOT_FOUND", 404)
+    current = previous if previous.valid_until is None else None
+    if data.vehicle_id is None:
+        if current:
+            now = time.time()
+            if now <= current.valid_from:
+                fail("OVERLAPPING_ASSIGNMENT", 409)
+            current.valid_until = now
+            audit(db, ctx, "DEVICE_UNASSIGNED", device.id, {"vehicleId": current.vehicle_id})
+        return device_view(device, None, source.name)
+    target = vehicle(db, ctx, data.vehicle_id, write=True)
+    if target.archived or target.category != "BUSINESS" or target.origin != device.origin:
+        fail("VEHICLE_NOT_FOUND", 404)
+    if current and current.vehicle_id == target.id:
+        return device_view(device, current, target.name)
+    assignment = create_assignment(db, ctx, device, target, time.time(), business_only=True)
+    audit(db, ctx, "DEVICE_ASSIGNED", device.id, {"vehicleId": target.id})
+    return device_view(device, assignment, target.name)
+
+
+@recorder_router.get("/{vehicle_id}/recorder-assignment", response_model=VehicleRecorder)
+def recorder_assignment(
+    vehicle_id: str, ctx=Depends(authenticate), db=Depends(get_db, scope="function"),
+):
+    target = vehicle(db, ctx, vehicle_id)
+    if target.archived:
+        fail("VEHICLE_NOT_FOUND", 404)
+    now = time.time()
+    assignment = db.scalar(select(Assignment)
+        .join(Device, Device.id == Assignment.device_id)
+        .where(
+            Assignment.tenant_id == ctx.tenant_id, Assignment.vehicle_id == target.id,
+            Device.tenant_id == ctx.tenant_id, Device.revoked.is_(False),
+            Assignment.valid_from <= now, (Assignment.valid_until.is_(None)) | (Assignment.valid_until > now),
+        ).order_by(Assignment.valid_from.desc()).limit(1))
+    return {"assignment": {"deviceId": assignment.device_id, "assignmentId": assignment.id} if assignment else None}
 
 
 def latest(db, ctx, vehicle_id: str, signal: str, since: float):

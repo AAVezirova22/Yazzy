@@ -119,7 +119,7 @@ def overview(db, ctx):
         "vehicles": results,
         "totals": aggregate(all_trips),
         "serverTime": time.time(),
-        "simulationRuns": [
+        "simulationRuns": [] if ctx.business_only else [
             serialize(r)
             for r in db.scalars(
                 select(SimulationRun).where(
@@ -140,7 +140,7 @@ def build_export(db, tenant_id, payload):
     )
     if not member:
         raise PermissionError("MEMBERSHIP_REVOKED")
-    ctx = Context(tenant_id, member.subject, member.role, tuple(member.vehicle_ids))
+    ctx = Context.from_member(member)
     stream = io.StringIO()
     writer = csv.writer(stream)
     writer.writerow(

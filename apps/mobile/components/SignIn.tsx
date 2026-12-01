@@ -36,9 +36,11 @@ export function SignIn({api,onConnected}:{api:string;onConnected:()=>void}){
   <View style={{alignItems:'center',marginTop:-(carWidth*0.4)+40}} pointerEvents="none"><CarImage width={carWidth}/></View>
   <View style={{paddingHorizontal:16}}>
    <View style={ui.card}>
-    <Segment items={[['login',t('Sign in')],['register',t('Create account')]]} value={view} onChange={setView}/>
+    {view==='invite'?<Button kind="light" title={t('Back')} icon="arrow-back" onPress={()=>setView('login')}/>
+     :<Segment items={[['login',t('Sign in')],['register',t('Create account')]]} value={view} onChange={setView}/>}
     {legacy&&register?<Text style={[ui.caption,{marginTop:12}]}>{t('Your garage on this phone moves into the new account.')}</Text>:null}
     <View style={{height:14}}/>
+    {view==='invite'?<InvitationForm address={address} onJoined={onConnected}/>:<>
     {register?<TextInput accessibilityLabel={t('Your name')} placeholder={t('Your name')} placeholderTextColor={c.faint} style={ui.input} value={name} onChangeText={setName} autoComplete="name" textContentType="name"/>:null}
     <TextInput accessibilityLabel={t('E-mail')} placeholder={t('E-mail')} placeholderTextColor={c.faint} style={ui.input} value={email} onChangeText={setEmail}
      autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username"/>
@@ -46,7 +48,9 @@ export function SignIn({api,onConnected}:{api:string;onConnected:()=>void}){
      secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={register?'new-password':'current-password'} textContentType={register?'newPassword':'password'} returnKeyType="go" onSubmitEditing={()=>{if(ok)submit();}}/>
     <Button title={busy?t('Connecting…'):register?t('Create account'):t('Sign in')} icon="arrow-forward" disabled={!ok} onPress={submit}/>
     {busy?<Text style={[ui.caption,{textAlign:'center',marginTop:8}]}>{t('A sleeping server can take up to a minute to wake.')}</Text>:null}
+    <Button kind="light" title={t('Join with an invitation')} icon="mail-open-outline" disabled={busy} onPress={()=>setView('invite')} style={{marginTop:10}}/>
     {issuer?<SecureSignIn onConnected={onConnected}/>:null}
+    </>}
    </View>
    {editing?<View style={[ui.card,{marginTop:12}]}>
     <Text style={[ui.caption,{marginBottom:6}]}>{t('Server address')}</Text>
@@ -56,6 +60,28 @@ export function SignIn({api,onConnected}:{api:string;onConnected:()=>void}){
    </Pressable>}
   </View>
  </ScrollView>;
+}
+
+export function InvitationForm({address,email:accountEmail,onJoined,beforeJoin}:{address?:string;email?:string;onJoined:()=>void;beforeJoin?:()=>Promise<void>}){
+ const [email,setEmail]=useState(accountEmail||''),[password,setPassword]=useState(''),[name,setName]=useState(''),[code,setCode]=useState('');
+ const [busy,run]=useAction();
+ const submit=()=>run(async()=>{
+  await beforeJoin?.();
+  await server.acceptInvitation(email.trim(),password,name.trim(),code.trim(),address);
+  onJoined();
+ });
+ return <View style={{gap:2}}>
+  <Text style={[ui.body,{marginBottom:10}]}>{t('Enter the code and e-mail from your invitation. If you already have a Yazzy account, use its password.')}</Text>
+  {!accountEmail?<TextInput accessibilityLabel={t('E-mail')} placeholder={t('E-mail')} placeholderTextColor={c.faint} style={ui.input}
+   value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email"/>:<Text style={[ui.caption,{marginBottom:8}]}>{accountEmail}</Text>}
+  <TextInput accessibilityLabel={t('Invitation code')} placeholder={t('Invitation code')} placeholderTextColor={c.faint} style={ui.input}
+   value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} maxLength={128}/>
+  <TextInput accessibilityLabel={t('Password (at least 8 characters)')} placeholder={t('Password (at least 8 characters)')} placeholderTextColor={c.faint}
+   style={ui.input} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={200}/>
+  {!accountEmail?<TextInput accessibilityLabel={t('Your name (new accounts only)')} placeholder={t('Your name (new accounts only)')}
+   placeholderTextColor={c.faint} style={ui.input} value={name} onChangeText={setName} maxLength={80}/>:null}
+  <Button title={t(busy?'Connecting…':'Join workspace')} icon="arrow-forward" onPress={submit} disabled={busy||!email.trim()||password.length<8||code.trim().length<32}/>
+ </View>;
 }
 
 function SecureSignIn({onConnected}:{onConnected:()=>void}){

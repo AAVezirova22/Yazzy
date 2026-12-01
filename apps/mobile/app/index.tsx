@@ -6,7 +6,7 @@ import {StatusBar} from 'expo-status-bar';
 import * as SecureStore from 'expo-secure-store';
 import {TripDetail} from '../components/TripDetail';
 import {c,ui,F,mono} from '../components/theme';
-import {Button,Icon,Segment,useAction} from '../components/kit';
+import {Button,Icon,ListRow,Segment,useAction} from '../components/kit';
 import {Sheet} from '../components/Sheet';
 import {NavBar,NAV_HEIGHT,TabPane,TABS,type TabKey} from '../components/Tabs';
 import {SignIn} from '../components/SignIn';
@@ -24,7 +24,7 @@ import {MoreTab} from '../components/tabs/More';
 import type {Car} from '../components/tabs/types';
 import {CarReport} from '../components/CarReport';
 import {carSpot,detect,makerFromVin,serverType,type CarProfile,type Kind} from '../components/car';
-import {readCache,server,writeCache} from '../components/server';
+import {readCache,server,writeCache,type Access} from '../components/server';
 import {carLine} from '../components/format';
 import {available,Recorder,type RecorderSnapshot} from '../modules/yazzy-recorder/src';
 import {loadLang,t,useLang} from '../components/i18n';
@@ -44,6 +44,7 @@ export default function App(){
  // undefined while the saved connection is read (a few milliseconds, no network), null when this phone never connected.
  const [mode,setMode]=useState<'account'|'oidc'|null|undefined>(undefined),[locked,setLocked]=useState(false),[welcome,setWelcome]=useState(false),[businessOpen,setBusinessOpen]=useState(false),[lookOpen,setLookOpen]=useState(false),[weather,setWeather]=useState<WeatherAlert[]>([]),[session,setSession]=useState(0),[api,setApi]=useState(server.api);
  const [vehicles,setVehicles]=useState<any[]>([]),[selected,setSelected]=useState(''),[car,setCar]=useState<Car|null>(null);
+ const [access,setAccess]=useState<Access|null>(null);
  const [refreshing,setRefreshing]=useState(false),[pulling,setPulling]=useState(false),[offline,setOffline]=useState('');
  const [tab,setTab]=useState<TabKey>('Home'),[visited,setVisited]=useState<TabKey[]>(['Home']);
  const [healthView,setHealthView]=useState<'Health'|'Service'>('Health'),[driveView,setDriveView]=useState<'Record'|'Connect'>('Record');
@@ -51,14 +52,15 @@ export default function App(){
  const [report,setReport]=useState<CarProfile|null>(null),[recorderVehicle,setRecorderVehicle]=useState(''),[carOpen,setCarOpen]=useState(false);
  const vehiclesRef=useRef<any[]>([]),reports=useRef<Record<string,CarProfile>>({}),pushed=useRef<Record<string,{key:string;at:number}>>({}),savedAt=useRef<Record<string,number>>({});
  const selectedRef=useRef(''),carRef=useRef<Car|null>(null),fresh=useRef<Record<string,number>>({}),inflight=useRef<{id:string;done:Promise<void>}|null>(null);
+ const businessAfterGarage=useRef(false);
  selectedRef.current=selected;vehiclesRef.current=vehicles;
 
  /** Shows the last-known garage from the phone at once; the effects below then refresh it from the server. */
  const boot=useCallback(async()=>{
   const [list,saved]=await Promise.all([readCache<any[]>('vehicles'),SecureStore.getItemAsync('yazzy-vehicle').catch(()=>null)]);
   const id=active(list).find(v=>v.id===saved)?.id||active(list)[0]?.id||saved||'';
-  fresh.current={};carRef.current=null;inflight.current=null;
-  setApi(server.api);setVehicles(active(list));setCar(null);setSelected(id);setOffline('');setSession(n=>n+1);
+  fresh.current={};carRef.current=null;inflight.current=null;selectedRef.current=id;
+  setApi(server.api);setVehicles(active(list));setAccess(server.access);setCar(null);setSelected(id);setOffline('');setSession(n=>n+1);
   // The old shared login (before accounts) counts as signed out: the person creates an account, which keeps that garage.
   setMode(server.mode==='demo'?null:server.mode);
   setWelcome(server.mode==='account'&&await SecureStore.getItemAsync('yazzy-welcome').catch(()=>null)==='1');
@@ -71,22 +73,41 @@ export default function App(){
  },[boot]);
  // The saved language is read with the saved connection, before the first screen, so it never flashes the default.
  useEffect(()=>{void launch();},[]);
- const disconnected=useCallback(()=>{setMode(null);setLocked(false);setTab('Home');setVisited(['Home']);setVehicles([]);setSelected('');setCar(null);carRef.current=null;},[]);
+ const disconnected=useCallback(()=>{setMode(null);setLocked(false);setBusinessOpen(false);setGarageOpen(false);setAccess(null);setTab('Home');setVisited(['Home']);setVehicles([]);setSelected('');selectedRef.current='';setCar(null);carRef.current=null;},[]);
  useEffect(()=>{server.onExpired(disconnected);return()=>server.onExpired(null);},[disconnected]);
  const openBusiness=useCallback(()=>setBusinessOpen(true),[]),openLook=useCallback(()=>setLookOpen(true),[]);
+ const openBusinessFromGarage=useCallback(()=>{businessAfterGarage.current=true;setGarageOpen(false);},[]);
+ const garageHidden=useCallback(()=>{
+  if(!businessAfterGarage.current)return;
+  businessAfterGarage.current=false;setBusinessOpen(true);
+ },[]);
+ const beforeWorkspaceChange=useCallback(async()=>{
+  if(available&&(await Recorder.snapshot()).recording)await Recorder.stop();
+ },[]);
+ const workspaceChanged=useCallback(()=>{
+  setBusinessOpen(false);setTab('Home');setVisited(['Home']);setTripView(null);setCarOpen(false);setLookOpen(false);setReport(null);setWeather([]);
+  reports.current={};pushed.current={};savedAt.current={};
+  void boot();
+ },[boot]);
  const signOut=useCallback(()=>{void server.signOut().then(disconnected);},[disconnected]);
  const closeWelcome=useCallback(()=>{setWelcome(false);SecureStore.deleteItemAsync('yazzy-welcome').catch(()=>{});},[]);
 
+ const loadGarage=useCallback(async()=>{
+  if(!server.mode)return;
+  try{
+   const [all,current]=await Promise.all([server.call('/vehicles'),server.call('/auth/me')]);
+   const list=active(all);setVehicles(list);void writeCache('vehicles',list);
+   const nextAccess={role:current.role,businessOnly:current.businessOnly};
+   server.rememberAccess(nextAccess);setAccess(nextAccess);
+   const cur=selectedRef.current,id=list.some(v=>v.id===cur)?cur:(list[0]?.id||'');
+   if(id!==cur){selectedRef.current=id;setSelected(id);SecureStore.setItemAsync('yazzy-vehicle',id).catch(()=>{});}
+  }catch(e){if((e as {code?:string}).code!=='SESSION_CHANGED')setOffline(quiet((e as Error).message));}
+ },[]);
  useEffect(()=>{
   if(!mode)return;
-  let live=true;
-  server.call('/vehicles').then((all:any[])=>{
-   if(!live)return;
-   const list=active(all);setVehicles(list);void writeCache('vehicles',list);
-   const cur=selectedRef.current,id=list.some(v=>v.id===cur)?cur:(list[0]?.id||'');
-   if(id!==cur){setSelected(id);if(id)SecureStore.setItemAsync('yazzy-vehicle',id).catch(()=>{});}
-  }).catch(e=>{if(live)setOffline(quiet((e as Error).message));});
-  return()=>{live=false;};
+  void loadGarage();
+  const sub=AppState.addEventListener('change',state=>{if(state==='active')void loadGarage();});
+  return()=>sub.remove();
  },[mode,session]);
 
  /** Refreshes the selected car's trips, fuel, findings and service, at most every 30 s unless forced, and saves them. */
@@ -100,7 +121,7 @@ export default function App(){
    let next=carRef.current?.vehicleId===id?carRef.current:blank(id),failure='';
    for(const [key,path] of PARTS){
     try{const value=await server.call(`/vehicles/${id}/${path}`);if(selectedRef.current!==id)return;next={...next,[key]:value};carRef.current=next;setCar(next);}
-    catch(e){const message=(e as Error).message;if(OPTIONAL.has(key)&&/404/.test(message))continue;failure=message;if(/reach|in time/.test(failure))break;}
+    catch(e){if((e as {code?:string}).code==='SESSION_CHANGED')return;const message=(e as Error).message;if(OPTIONAL.has(key)&&/404/.test(message))continue;failure=message;if(/reach|in time/.test(failure))break;}
    }
    if(selectedRef.current!==id)return;
    if(!failure)fresh.current[id]=Date.now();
@@ -125,7 +146,7 @@ export default function App(){
   SecureStore.getItemAsync('yazzy-rebuilt-v2').then(async v=>{const done:string[]=JSON.parse(v||'[]');if(done.includes(selected))return;if(await rebuild(true))await SecureStore.setItemAsync('yazzy-rebuilt-v2',JSON.stringify([...done,selected]));}).catch(()=>{});
  },[mode,session,selected]);
  const rebuildNow=useCallback(()=>{void rebuild(false);},[rebuild]);
- const pullToRefresh=useCallback(()=>{setPulling(true);refresh(true).finally(()=>setPulling(false));},[refresh]);
+ const pullToRefresh=useCallback(()=>{setPulling(true);loadGarage().then(()=>refresh(true)).finally(()=>setPulling(false));},[loadGarage,refresh]);
 
  useEffect(()=>{
   if(!mode||!selected){setCar(null);carRef.current=null;return;}
@@ -354,28 +375,30 @@ export default function App(){
  if(locked)return <View key={lang} style={{flex:1}}><StatusBar style="dark"/><Lock name={server.account?.name} onUnlocked={()=>setLocked(false)} onSignOut={signOut}/></View>;
 
  const business=vehicles.filter(v=>v.category==='BUSINESS').length;
+ const driver=access?.role==='DRIVER',businessOnly=!!access?.businessOnly;
  const vehicle=vehicles.find(v=>v.id===selected),navBottom=Math.max(insets.bottom,10)+8,padBottom=navBottom+NAV_HEIGHT+28;
  const page=(key:TabKey)=>{switch(key){
-  case 'Home':return <GarageTab vehicle={vehicle} car={car} refreshing={pulling} busy={refreshing} offline={offline} recorder={recorder} padBottom={padBottom} onRefresh={pullToRefresh} onSwitch={openGarage} onGo={go} onOpenTrip={setTripView} carInfo={carInfo} onOpenCar={openCar} vinModel={report?.vinModel} onSetYear={pickYear} onEnterVin={enterVin} onPickModel={pickModel} business={business} onBusiness={openBusiness} onLook={openLook} weather={weather} onDismissWeather={dismissWeather}/>;
+  case 'Home':return <GarageTab vehicle={vehicle} car={car} refreshing={pulling} busy={refreshing} offline={offline} recorder={recorder} padBottom={padBottom} onRefresh={pullToRefresh} onSwitch={openGarage} onGo={go} onOpenTrip={setTripView} carInfo={carInfo} onOpenCar={openCar} vinModel={report?.vinModel} onSetYear={pickYear} onEnterVin={enterVin} onPickModel={pickModel} business={business} onBusiness={openBusiness} onLook={openLook} weather={weather} onDismissWeather={dismissWeather} driver={driver}/>;
   case 'Trips':return <TripsTab vehicle={vehicle} trips={car?.trips??null} spot={spot} live={snapshot.connected&&recorderVehicle===selected} refreshing={pulling} busy={refreshing} offline={offline} padBottom={padBottom} onRefresh={pullToRefresh} onOpenTrip={setTripView} onRebuild={rebuildNow}/>;
   case 'Health':return <HealthTab vehicle={vehicle} report={report} onOpenCar={openCar} findings={car?.findings??null} service={car?.service??null} workOrders={car?.workOrders??null} trips={car?.trips??null} obdKm={carInfo.odometerKm} vinModel={report?.vinModel} view={healthView} refreshing={pulling} busy={refreshing} offline={offline} padBottom={padBottom} onView={go} onRefresh={pullToRefresh} onSaveService={saveService} onDeleteService={deleteService} onWorkOrder={setWorkOrder}/>;
-  case 'Drive':return <DriveTab vehicle={vehicle} selected={selected} api={api} snapshot={snapshot} view={driveView} padBottom={padBottom} onView={go} refreshSnapshot={refreshSnapshot}/>;
+  case 'Drive':return <DriveTab vehicle={vehicle} selected={selected} api={api} snapshot={snapshot} view={driveView} padBottom={padBottom} onView={go} refreshSnapshot={refreshSnapshot} driver={driver}/>;
   case 'More':return <MoreTab vehicle={vehicle} vehicleCount={vehicles.length} selected={selected} api={api} padBottom={padBottom} onVehicles={openGarage} onCar={openCar} onConnected={boot} onDisconnected={disconnected} onSignOut={signOut} business={business} onBusiness={openBusiness} onSaveDocuments={saveDocuments} onWeatherChanged={()=>setWeather([])} onTask={taskCreated} onShowTask={showService}/>;
  }};
 
  return <View key={lang} style={s.screen}>
   <StatusBar style="dark"/>
-  <ScreenContainer style={{flex:1}} hasTwoStates>
+  <ScreenContainer key={session} style={{flex:1}} hasTwoStates>
    {TABS.filter(x=>visited.includes(x.key)).map(x=><TabPane key={x.key} active={tab===x.key}>{page(x.key)}</TabPane>)}
   </ScreenContainer>
   <NavBar active={tab} onChange={go} bottom={navBottom} recording={snapshot.recording?(snapshot.connected?'live':'armed'):null}/>
 
-  <Sheet open={garageOpen} onClose={closeGarage} title={t('Your vehicles')}>
+  <Sheet open={garageOpen} onClose={closeGarage} onHidden={garageHidden} title={t('Your vehicles')}>
    <ScrollView style={{maxHeight:300}}>
-    {vehicles.map((v,i)=><VehicleRow key={v.id} vehicle={v} first={i===0} on={selected===v.id} onPick={pickVehicle} onUpdate={updateVehicle}/>)}
-    {!vehicles.length&&<Text style={[ui.body,{paddingVertical:10}]}>{t('No vehicles yet. Add your first one below.')}</Text>}
+    {vehicles.map((v,i)=><VehicleRow key={v.id} vehicle={v} first={i===0} on={selected===v.id} onPick={pickVehicle} onUpdate={updateVehicle} driver={driver} businessOnly={businessOnly}/>)}
+    {!vehicles.length&&<Text style={[ui.body,{paddingVertical:10}]}>{t(driver?'No business vehicles are assigned to you yet.':'No vehicles yet. Add your first one below.')}</Text>}
    </ScrollView>
-   <AddVehicle onAdded={vehicleAdded}/>
+   {!driver?<AddVehicle key={session} onAdded={vehicleAdded} businessOnly={businessOnly}/>:null}
+   <View style={{marginTop:12}}><ListRow icon="briefcase-outline" title={t('Business dashboard')} onPress={openBusinessFromGarage}/></View>
   </Sheet>
 
   <Sheet open={yearOpen} onClose={()=>setYearOpen(false)} title={t('Model year')}>
@@ -413,7 +436,7 @@ export default function App(){
   </Modal>
 
   <Modal visible={businessOpen} animationType="slide" onRequestClose={()=>setBusinessOpen(false)}>
-   {businessOpen?<BusinessDashboard onClose={()=>setBusinessOpen(false)}/>:null}
+   {businessOpen?<BusinessDashboard onClose={()=>setBusinessOpen(false)} beforeWorkspaceChange={beforeWorkspaceChange} onWorkspaceChanged={workspaceChanged} role={access?.role}/>:null}
   </Modal>
 
   <CarLook open={lookOpen} vinModel={report?.vinModel} onClose={()=>setLookOpen(false)}/>
@@ -427,14 +450,15 @@ export default function App(){
 }
 
 /** One car in the garage sheet. The pencil turns the row into a name field with Save and Remove. */
-function VehicleRow({vehicle:v,first,on,onPick,onUpdate}:{vehicle:any;first:boolean;on:boolean;onPick:(id:string)=>void;onUpdate:(id:string,fields:Record<string,unknown>)=>Promise<void>}){
+function VehicleRow({vehicle:v,first,on,onPick,onUpdate,driver,businessOnly}:{vehicle:any;first:boolean;on:boolean;onPick:(id:string)=>void;
+ onUpdate:(id:string,fields:Record<string,unknown>)=>Promise<void>;driver:boolean;businessOnly:boolean}){
  const [editing,setEditing]=useState(false),[name,setName]=useState(v.name),[busy,run]=useAction();
  const trimmed=name.trim(),canSave=!busy&&!!trimmed&&trimmed!==v.name;
  const remove=()=>Alert.alert(t('Remove {name}?',{name:v.name}),t('The car leaves your garage on every phone. Its trips and readings stay saved on the server.'),[
   {text:t('Cancel'),style:'cancel'},
   {text:t('Remove'),style:'destructive',onPress:()=>{void run(()=>onUpdate(v.id,{archived:true}));}},
  ]);
- if(editing)return <View style={[!first&&s.listRowBorder,{paddingVertical:12,gap:10}]}>
+ if(editing&&!driver)return <View style={[!first&&s.listRowBorder,{paddingVertical:12,gap:10}]}>
   <View style={[ui.row,{gap:10}]}>
   <TextInput style={[ui.input,{flex:1,marginBottom:0}]} value={name} onChangeText={setName} autoFocus maxLength={100} placeholder={t('Vehicle name')} placeholderTextColor={c.faint}
    returnKeyType="done" onSubmitEditing={()=>{if(canSave)void run(async()=>{await onUpdate(v.id,{name:trimmed});setEditing(false);});}}/>
@@ -443,7 +467,7 @@ function VehicleRow({vehicle:v,first,on,onPick,onUpdate}:{vehicle:any;first:bool
   <Pressable accessibilityRole="button" accessibilityLabel={t('Cancel')} hitSlop={6} onPress={()=>{setName(v.name);setEditing(false);}} style={s.iconButton}><Icon name="close" size={22} color={c.muted}/></Pressable>
   </View>
   {/* The group saves at once: Business cars appear on the Business dashboard. */}
-  <Segment items={[['PERSONAL',t('Personal')],['BUSINESS',t('Business')]]} value={v.category||'PERSONAL'} onChange={category=>{if(category!==(v.category||'PERSONAL'))void run(()=>onUpdate(v.id,{category}));}}/>
+  {!businessOnly?<Segment items={[['PERSONAL',t('Personal')],['BUSINESS',t('Business')]]} value={v.category||'PERSONAL'} onChange={category=>{if(category!==(v.category||'PERSONAL'))void run(()=>onUpdate(v.id,{category}));}}/>:null}
  </View>;
  return <View style={[s.listRow,!first&&s.listRowBorder]}>
   <Pressable accessibilityRole="button" accessibilityState={{selected:on}} style={({pressed})=>[{flex:1,flexDirection:'row',alignItems:'center',gap:12},pressed&&{opacity:0.7}]} onPress={()=>onPick(v.id)}>
@@ -451,18 +475,18 @@ function VehicleRow({vehicle:v,first,on,onPick,onUpdate}:{vehicle:any;first:bool
    <View style={{flex:1}}><Text style={s.rowTitle}>{v.name}</Text><Text style={ui.caption}>{[carLine(v),v.category==='BUSINESS'?t('Business'):null].filter(Boolean).join(' · ')}</Text></View>
    {on?<Icon name="checkmark-circle" size={22} color={c.blue}/>:<View style={s.radio}/>}
   </Pressable>
-  <Pressable accessibilityRole="button" accessibilityLabel={t('Rename or remove {name}',{name:v.name})} hitSlop={6} onPress={()=>{setName(v.name);setEditing(true);}} style={s.iconButton}><Icon name="create-outline" size={20} color={c.muted}/></Pressable>
+  {!driver?<Pressable accessibilityRole="button" accessibilityLabel={t('Rename or remove {name}',{name:v.name})} hitSlop={6} onPress={()=>{setName(v.name);setEditing(true);}} style={s.iconButton}><Icon name="create-outline" size={20} color={c.muted}/></Pressable>:null}
  </View>;
 }
 
 /** Cars the user removed are archived on the server and never shown. */
 const active=(list:any[]|null|undefined)=>(list||[]).filter(v=>!v.archived);
 
-function AddVehicle({onAdded}:{onAdded:(list:any[],id?:string)=>void}){
+function AddVehicle({onAdded,businessOnly}:{onAdded:(list:any[],id?:string)=>void;businessOnly:boolean}){
  const [name,setName]=useState(''),[category,setCategory]=useState('PERSONAL'),[busy,run]=useAction(),off=busy||!name.trim();
- const add=()=>run(async()=>{const v=await server.call('/vehicles',{name:name.trim(),category});onAdded(await server.call('/vehicles'),v?.id);setName('');});
+ const add=()=>run(async()=>{const v=await server.call('/vehicles',{name:name.trim(),category:businessOnly?'BUSINESS':category});onAdded(await server.call('/vehicles'),v?.id);setName('');});
  return <View style={{marginTop:12,gap:10}}>
-  <Segment items={[['PERSONAL',t('Personal')],['BUSINESS',t('Business')]]} value={category} onChange={setCategory}/>
+  {!businessOnly?<Segment items={[['PERSONAL',t('Personal')],['BUSINESS',t('Business')]]} value={category} onChange={setCategory}/>:null}
   <View style={[ui.row,{gap:10}]}>
    <TextInput style={[ui.input,{flex:1,marginBottom:0}]} placeholder={t('New vehicle name')} placeholderTextColor={c.faint} value={name} onChangeText={setName} returnKeyType="done" onSubmitEditing={()=>{if(!off)add();}}/>
    <Pressable accessibilityRole="button" accessibilityLabel={t('Add vehicle')} disabled={off} onPress={add} style={[s.send,off&&{opacity:0.4}]}><Icon name="add" size={22} color="#fff"/></Pressable>
