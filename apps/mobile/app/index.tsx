@@ -52,6 +52,7 @@ export default function App(){
  const [tab,setTab]=useState<TabKey>('Home'),[visited,setVisited]=useState<TabKey[]>(['Home']);
  const [healthView,setHealthView]=useState<'Health'|'Service'>('Health'),[driveView,setDriveView]=useState<'Record'|'Connect'>('Record');
  const [snapshot,setSnapshot]=useState(empty),[garageOpen,setGarageOpen]=useState(false),[tripView,setTripView]=useState<any>(null);
+ const [showBusinessInGarage,setShowBusinessInGarage]=useState(false);
  const [fuelOpen,setFuelOpen]=useState(false);
  const [report,setReport]=useState<CarProfile|null>(null),[recorderVehicle,setRecorderVehicle]=useState(''),[carOpen,setCarOpen]=useState(false);
  const vehiclesRef=useRef<any[]>([]),reports=useRef<Record<string,CarProfile>>({}),pushed=useRef<Record<string,{key:string;at:number}>>({}),savedAt=useRef<Record<string,number>>({});
@@ -80,7 +81,7 @@ export default function App(){
  useEffect(()=>{void launch();},[]);
  const disconnected=useCallback(()=>{backHistory.current=[];setMode(null);setLocked(false);setBusinessOpen(false);setGarageOpen(false);setFuelOpen(false);setAccess(null);setTab('Home');setVisited(['Home']);setVehicles([]);setSelected('');selectedRef.current='';setCar(null);carRef.current=null;},[]);
  useEffect(()=>{server.onExpired(disconnected);return()=>server.onExpired(null);},[disconnected]);
- const openBusiness=useCallback(()=>setBusinessOpen(true),[]),openLook=useCallback(()=>setLookOpen(true),[]);
+ const openLook=useCallback(()=>setLookOpen(true),[]);
  const openFuel=useCallback(()=>setFuelOpen(true),[]),closeFuel=useCallback(()=>setFuelOpen(false),[]);
  const openBusinessFromGarage=useCallback(()=>{businessAfterGarage.current=true;setGarageOpen(false);},[]);
  const garageHidden=useCallback(()=>{
@@ -246,7 +247,9 @@ export default function App(){
   const sub=BackHandler.addEventListener('hardwareBackPress',()=>{go('Home');return true;});
   return()=>sub.remove();
  },[mode,tab,go]);
- const openGarage=useCallback(()=>setGarageOpen(true),[]),closeGarage=useCallback(()=>setGarageOpen(false),[]);
+ const openGarage=useCallback(()=>{setShowBusinessInGarage(false);setGarageOpen(true);},[]);
+ const openVehicleSwitcher=useCallback(()=>{setShowBusinessInGarage(true);setGarageOpen(true);},[]);
+ const closeGarage=useCallback(()=>setGarageOpen(false),[]);
  const pickVehicle=useCallback((id:string)=>{setSelected(id);SecureStore.setItemAsync('yazzy-vehicle',id).catch(()=>{});setGarageOpen(false);},[]);
  const vehicleAdded=useCallback((all:any[],id?:string)=>{const list=active(all);setVehicles(list);void writeCache('vehicles',list);if(id)pickVehicle(id);},[pickVehicle]);
  /** Saves fields on a car, retrying once on a stale version, and puts the server's copy in the list. A removed (archived) car leaves the list. */
@@ -392,16 +395,15 @@ export default function App(){
  if(!mode)return <View key={lang} style={{flex:1}}><StatusBar style="dark"/><SignIn api={api} onConnected={boot}/></View>;
  if(locked)return <View key={lang} style={{flex:1}}><StatusBar style="dark"/><Lock name={server.account?.name} onUnlocked={()=>setLocked(false)} onSignOut={signOut}/></View>;
 
- const business=vehicles.filter(v=>v.category==='BUSINESS').length;
  const driver=access?.role==='DRIVER',businessOnly=!!access?.businessOnly;
  const canAddFuel=access?.role==='OWNER'||access?.role==='FLEET_OWNER'||access?.role==='FLEET_MANAGER';
  const vehicle=vehicles.find(v=>v.id===selected),navBottom=Math.max(insets.bottom,10)+8,padBottom=navBottom+NAV_HEIGHT+28;
  const page=(key:TabKey)=>{switch(key){
-  case 'Home':return <GarageTab vehicle={vehicle} car={car} refreshing={pulling} busy={refreshing} offline={offline} recorder={recorder} padBottom={padBottom} onRefresh={pullToRefresh} onSwitch={openGarage} onGo={go} onOpenTrip={setTripView} onOpenFuel={openFuel} carInfo={carInfo} onOpenCar={openCar} vinModel={report?.vinModel} onSetYear={pickYear} onEnterVin={enterVin} onPickModel={pickModel} business={business} onBusiness={openBusiness} onLook={openLook} weather={weather} onDismissWeather={dismissWeather} driver={driver}/>;
+  case 'Home':return <GarageTab vehicle={vehicle} car={car} refreshing={pulling} busy={refreshing} offline={offline} recorder={recorder} padBottom={padBottom} onRefresh={pullToRefresh} onSwitch={openVehicleSwitcher} onAddVehicle={openGarage} onGo={go} onOpenTrip={setTripView} onOpenFuel={openFuel} carInfo={carInfo} onOpenCar={openCar} vinModel={report?.vinModel} onSetYear={pickYear} onEnterVin={enterVin} onPickModel={pickModel} onLook={openLook} weather={weather} onDismissWeather={dismissWeather} driver={driver}/>;
   case 'Trips':return <TripsTab vehicle={vehicle} trips={car?.trips??null} spot={spot} live={snapshot.connected&&recorderVehicle===selected} refreshing={pulling} busy={refreshing} offline={offline} padBottom={padBottom} onRefresh={pullToRefresh} onOpenTrip={setTripView} onRebuild={rebuildNow}/>;
   case 'Health':return <HealthTab vehicle={vehicle} report={report} onOpenCar={openCar} findings={car?.findings??null} service={car?.service??null} workOrders={car?.workOrders??null} trips={car?.trips??null} obdKm={carInfo.odometerKm} vinModel={report?.vinModel} view={healthView} refreshing={pulling} busy={refreshing} offline={offline} padBottom={padBottom} onView={go} onRefresh={pullToRefresh} onSaveService={saveService} onDeleteService={deleteService} onWorkOrder={setWorkOrder}/>;
   case 'Drive':return <DriveTab vehicle={vehicle} selected={selected} api={api} snapshot={snapshot} view={driveView} padBottom={padBottom} onView={go} refreshSnapshot={refreshSnapshot} driver={driver}/>;
-  case 'More':return <MoreTab vehicle={vehicle} vehicleCount={vehicles.length} selected={selected} api={api} padBottom={padBottom} onVehicles={openGarage} onCar={openCar} onConnected={boot} onDisconnected={disconnected} onSignOut={signOut} business={business} onBusiness={openBusiness} onSaveDocuments={saveDocuments} onWeatherChanged={()=>setWeather([])} onTask={taskCreated} onShowTask={showService}/>;
+  case 'More':return <MoreTab vehicle={vehicle} vehicleCount={vehicles.length} selected={selected} api={api} padBottom={padBottom} onVehicles={openGarage} onCar={openCar} onConnected={boot} onDisconnected={disconnected} onSignOut={signOut} onSaveDocuments={saveDocuments} onWeatherChanged={()=>setWeather([])} onTask={taskCreated} onShowTask={showService}/>;
  }};
 
  return <View key={lang} style={s.screen}>
@@ -419,7 +421,7 @@ export default function App(){
     {!vehicles.length&&<Text style={[ui.body,{paddingVertical:10}]}>{t(driver?'No business vehicles are assigned to you yet.':'No vehicles yet. Add your first one below.')}</Text>}
    </ScrollView>
    {!driver?<AddVehicle key={session} onAdded={vehicleAdded} businessOnly={businessOnly}/>:null}
-   <View style={{marginTop:12}}><ListRow icon="briefcase-outline" title={t('Business dashboard')} onPress={openBusinessFromGarage}/></View>
+   {showBusinessInGarage?<View style={{marginTop:12}}><ListRow icon="briefcase-outline" title={t('Business dashboard')} onPress={openBusinessFromGarage}/></View>:null}
   </Sheet>
 
   <Sheet open={yearOpen} onClose={()=>setYearOpen(false)} title={t('Model year')}>

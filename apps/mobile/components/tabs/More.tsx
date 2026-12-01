@@ -13,11 +13,11 @@ import {server} from '../server';
 import {LANGS,setLang,t,tp,useLang} from '../i18n';
 
 type Props={vehicle:any;vehicleCount:number;selected:string;api:string;padBottom:number;onVehicles:()=>void;onCar:()=>void;onConnected:()=>void;onDisconnected:()=>void;onSignOut:()=>void;
- business:number;onBusiness:()=>void;onSaveDocuments:(documents:Documents)=>Promise<void>;onWeatherChanged:()=>void;onTask:()=>void;onShowTask:()=>void};
+ onSaveDocuments:(documents:Documents)=>Promise<void>;onWeatherChanged:()=>void;onTask:()=>void;onShowTask:()=>void};
 const build=Number(Constants.expoConfig?.extra?.versionCode)||null;
 
 /** The evidence-based assistant, the selected car's documents (Data), vehicles, language and the account. */
-export const MoreTab=memo(function MoreTab({vehicle,vehicleCount,selected,api,padBottom,onVehicles,onCar,onSignOut,business,onBusiness,onSaveDocuments,onWeatherChanged,onTask,onShowTask}:Props){
+export const MoreTab=memo(function MoreTab({vehicle,vehicleCount,selected,api,padBottom,onVehicles,onCar,onSignOut,onSaveDocuments,onWeatherChanged,onTask,onShowTask}:Props){
  const insets=useSafeAreaInsets(),[busy,run]=useAction(),lang=useLang();
  const [message,setMessage]=useState(''),[answer,setAnswer]=useState<any>(null),[weatherOn,setWeatherOn]=useState(true);
  useEffect(()=>{void loadWeather().then(s=>setWeatherOn(s.enabled));},[]);
@@ -44,7 +44,6 @@ export const MoreTab=memo(function MoreTab({vehicle,vehicleCount,selected,api,pa
   <Group>
    <ListRow card={false} first icon="car-sport" title={t('Vehicles')} caption={tp(vehicleCount,'{n} in your garage','{n} in your garage')+(vehicle?' · '+t('{name} selected',{name:vehicle.name}):'')} onPress={onVehicles}/>
    <ListRow card={false} icon="document-text" title={t('Car report')} caption={t('Type, battery, fault codes, readiness · export PDF')} onPress={onCar}/>
-   {business?<ListRow card={false} icon="briefcase" tone="blue" title={t('Business dashboard')} caption={tp(business,'{n} business car','{n} business cars')+' · '+t('live locations, kilometres')} onPress={onBusiness}/>:null}
   </Group>
   <Section title={t('Notifications')}/>
   <Group>

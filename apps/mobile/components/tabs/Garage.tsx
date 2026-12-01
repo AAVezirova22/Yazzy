@@ -21,8 +21,8 @@ import {locale,t,tp} from '../i18n';
 import {tripFuelCost,tripFuelReadout} from '../fuel';
 
 type Props={vehicle:any;car:Car|null;refreshing:boolean;busy:boolean;offline:string;recorder:{label:string;live:boolean;recording:boolean};padBottom:number;
- onRefresh:()=>void;onSwitch:()=>void;onGo:(view:string)=>void;onOpenTrip:(t:any)=>void;onOpenFuel:()=>void;
- carInfo:{label:string;kind:Kind|null;mil?:boolean;codes:number;read:boolean;hasVin:boolean;maker?:string|null;vin?:string|null;odometerKm?:number|null;fuelPct?:number|null;readingsAt?:number|null};onOpenCar:()=>void;vinModel?:VinModel|null;onSetYear:()=>void;onEnterVin:()=>void;onPickModel:()=>void;business:number;onBusiness:()=>void;onLook:()=>void;weather:WeatherAlert[];onDismissWeather:(id:string)=>void;driver:boolean};
+ onRefresh:()=>void;onSwitch:()=>void;onAddVehicle:()=>void;onGo:(view:string)=>void;onOpenTrip:(t:any)=>void;onOpenFuel:()=>void;
+ carInfo:{label:string;kind:Kind|null;mil?:boolean;codes:number;read:boolean;hasVin:boolean;maker?:string|null;vin?:string|null;odometerKm?:number|null;fuelPct?:number|null;readingsAt?:number|null};onOpenCar:()=>void;vinModel?:VinModel|null;onSetYear:()=>void;onEnterVin:()=>void;onPickModel:()=>void;onLook:()=>void;weather:WeatherAlert[];onDismissWeather:(id:string)=>void;driver:boolean};
 
 /**
  * Home. A realistic, illustrative car sits on a light studio wash with square quick actions; as you scroll, the
@@ -30,7 +30,7 @@ type Props={vehicle:any;car:Car|null;refreshing:boolean;busy:boolean;offline:str
  * dropped with Reduce Motion). Below: live status
  * tiles, the last trip, smooth driving and reminders, each one card you can read at a glance.
  */
-export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offline,recorder,padBottom,onRefresh,onSwitch,onGo,onOpenTrip,onOpenFuel,carInfo,onOpenCar,vinModel,onSetYear,onEnterVin,onPickModel,business,onBusiness,onLook,weather,onDismissWeather,driver}:Props){
+export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offline,recorder,padBottom,onRefresh,onSwitch,onAddVehicle,onGo,onOpenTrip,onOpenFuel,carInfo,onOpenCar,vinModel,onSetYear,onEnterVin,onPickModel,onLook,weather,onDismissWeather,driver}:Props){
  const insets=useSafeAreaInsets(),{width}=useWindowDimensions(),carWidth=Math.min(width-24,430),reduced=useReducedMotion();
  const lastTrip=latest(car?.trips,'startAt'),lastService=latest(car?.service,'observedAt'),findingCount=car?.findings?.length??0;
  const tripFuel=tripFuelReadout(lastTrip?.metrics,lastTrip?.fuelEstimate),tripCost=tripFuelCost(lastTrip?.fuelEstimate);
@@ -96,11 +96,10 @@ export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offl
     <View style={{flex:1}}><Text style={s.weatherTitle}>{a.title}</Text><Text style={s.weatherBody}>{a.body}</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={10} onPress={()=>onDismissWeather(a.id)}><Icon name="close" size={16} color={c.muted}/></Pressable>
    </View>)}
-   <ListRow icon="briefcase" title={t('Business dashboard')} caption={business?tp(business,'{n} business car','{n} business cars')+' · '+t('live locations, kilometres'):undefined} onPress={onBusiness}/>
    {!vehicle?(!driver?<View style={ui.card}>
     <Text style={ui.title}>{t('No vehicle yet')}</Text>
     <Text style={[ui.body,{marginTop:4,marginBottom:12}]}>{t('Add your car to start recording trips, fuel and health.')}</Text>
-    <Button title={t('Add a vehicle')} icon="add" onPress={onSwitch}/>
+    <Button title={t('Add a vehicle')} icon="add" onPress={onAddVehicle}/>
    </View>:null):<>
     <Section title={t('Status')}/>
     <View style={s.tiles}>
