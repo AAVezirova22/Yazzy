@@ -844,6 +844,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vehicles/{vehicle_id}/fuel-calibration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vehicle Fuel Calibration */
+        get: operations["vehicle_fuel_calibration_api_v1_vehicles__vehicle_id__fuel_calibration_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vehicles/{vehicle_id}/fuel-entries": {
         parameters: {
             query?: never;
@@ -1136,6 +1153,23 @@ export interface components {
             /** Vehicleids */
             vehicleIds: string[];
         };
+        /** FuelCalibration */
+        FuelCalibration: {
+            /** Distancekm */
+            distanceKm: number;
+            /** Fromat */
+            fromAt: number;
+            /** Intervalcount */
+            intervalCount: number;
+            /** Litresper100Km */
+            litresPer100Km: number;
+            /** Maffactor */
+            mafFactor: number | null;
+            /** Mafintervalcount */
+            mafIntervalCount: number;
+            /** Toat */
+            toAt: number;
+        };
         /** FuelInput */
         FuelInput: {
             /** Currency */
@@ -1155,6 +1189,20 @@ export interface components {
             odometerKm: number;
             /** Totalpaid */
             totalPaid: number;
+        };
+        /** FuelPrice */
+        FuelPrice: {
+            /** Currency */
+            currency: string;
+            /**
+             * Method
+             * @constant
+             */
+            method: "LATEST_PURCHASE_AT_TRIP_START";
+            /** Observedat */
+            observedAt: number;
+            /** Perlitre */
+            perLitre: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1452,6 +1500,51 @@ export interface components {
              * @enum {string}
              */
             source: "MOBILE_OBD" | "SIMULATED_FLEET";
+        };
+        /** TripFuelEstimate */
+        TripFuelEstimate: {
+            calibration: components["schemas"]["FuelCalibration"] | null;
+            /** Cost */
+            cost: number | null;
+            /** Litres */
+            litres: number | null;
+            /** Litresper100Km */
+            litresPer100Km: number | null;
+            price: components["schemas"]["FuelPrice"] | null;
+            /** Source */
+            source: ("VALIDATED_COUNTER" | "ECU_RATE" | "MAF_ESTIMATE_PETROL" | "CALIBRATED_MAF" | "TANK_TO_TANK_DISTANCE") | null;
+        };
+        /** TripView */
+        TripView: {
+            /** Calculationversion */
+            calculationVersion: string;
+            /** Detectedat */
+            detectedAt: number;
+            /** Deviceid */
+            deviceId: string;
+            /** Endat */
+            endAt: number | null;
+            fuelEstimate: components["schemas"]["TripFuelEstimate"] | null;
+            /** Id */
+            id: string;
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Origin */
+            origin: string;
+            /** Runid */
+            runId: string | null;
+            /** Sessionid */
+            sessionId: string;
+            /** Startat */
+            startAt: number;
+            /** Status */
+            status: string;
+            /** Tenantid */
+            tenantId: string;
+            /** Vehicleid */
+            vehicleId: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2909,7 +3002,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["TripView"];
                 };
             };
             /** @description Validation Error */
@@ -3215,6 +3308,37 @@ export interface operations {
             };
         };
     };
+    vehicle_fuel_calibration_api_v1_vehicles__vehicle_id__fuel_calibration_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vehicle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelCalibration"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     fuel_entries_api_v1_vehicles__vehicle_id__fuel_entries_get: {
         parameters: {
             query?: never;
@@ -3468,7 +3592,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["TripView"][];
                 };
             };
             /** @description Validation Error */

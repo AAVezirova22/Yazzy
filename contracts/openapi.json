@@ -400,6 +400,57 @@
         "title": "ExportInput",
         "type": "object"
       },
+      "FuelCalibration": {
+        "additionalProperties": false,
+        "properties": {
+          "distanceKm": {
+            "title": "Distancekm",
+            "type": "number"
+          },
+          "fromAt": {
+            "title": "Fromat",
+            "type": "number"
+          },
+          "intervalCount": {
+            "title": "Intervalcount",
+            "type": "integer"
+          },
+          "litresPer100Km": {
+            "title": "Litresper100Km",
+            "type": "number"
+          },
+          "mafFactor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maffactor"
+          },
+          "mafIntervalCount": {
+            "title": "Mafintervalcount",
+            "type": "integer"
+          },
+          "toAt": {
+            "title": "Toat",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fromAt",
+          "toAt",
+          "distanceKm",
+          "litresPer100Km",
+          "intervalCount",
+          "mafIntervalCount",
+          "mafFactor"
+        ],
+        "title": "FuelCalibration",
+        "type": "object"
+      },
       "FuelInput": {
         "additionalProperties": false,
         "properties": {
@@ -452,6 +503,36 @@
           "idempotencyKey"
         ],
         "title": "FuelInput",
+        "type": "object"
+      },
+      "FuelPrice": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "method": {
+            "const": "LATEST_PURCHASE_AT_TRIP_START",
+            "title": "Method",
+            "type": "string"
+          },
+          "observedAt": {
+            "title": "Observedat",
+            "type": "number"
+          },
+          "perLitre": {
+            "title": "Perlitre",
+            "type": "number"
+          }
+        },
+        "required": [
+          "method",
+          "observedAt",
+          "perLitre",
+          "currency"
+        ],
+        "title": "FuelPrice",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1216,6 +1297,192 @@
           "samples"
         ],
         "title": "TelemetryBatch",
+        "type": "object"
+      },
+      "TripFuelEstimate": {
+        "additionalProperties": false,
+        "properties": {
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FuelCalibration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "litres": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Litres"
+          },
+          "litresPer100Km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Litresper100Km"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FuelPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "VALIDATED_COUNTER",
+                  "ECU_RATE",
+                  "MAF_ESTIMATE_PETROL",
+                  "CALIBRATED_MAF",
+                  "TANK_TO_TANK_DISTANCE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "litres",
+          "litresPer100Km",
+          "source",
+          "calibration",
+          "price",
+          "cost"
+        ],
+        "title": "TripFuelEstimate",
+        "type": "object"
+      },
+      "TripView": {
+        "additionalProperties": false,
+        "properties": {
+          "calculationVersion": {
+            "title": "Calculationversion",
+            "type": "string"
+          },
+          "detectedAt": {
+            "title": "Detectedat",
+            "type": "number"
+          },
+          "deviceId": {
+            "title": "Deviceid",
+            "type": "string"
+          },
+          "endAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endat"
+          },
+          "fuelEstimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TripFuelEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "title": "Metrics",
+            "type": "object"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runid"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          },
+          "startAt": {
+            "title": "Startat",
+            "type": "number"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tenantId": {
+            "title": "Tenantid",
+            "type": "string"
+          },
+          "vehicleId": {
+            "title": "Vehicleid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "vehicleId",
+          "deviceId",
+          "sessionId",
+          "runId",
+          "origin",
+          "startAt",
+          "endAt",
+          "detectedAt",
+          "status",
+          "metrics",
+          "calculationVersion",
+          "fuelEstimate"
+        ],
+        "title": "TripView",
         "type": "object"
       },
       "ValidationError": {
@@ -3095,7 +3362,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TripView"
+                }
               }
             },
             "description": "Successful Response"
@@ -3483,6 +3752,53 @@
           }
         },
         "summary": "Findings"
+      }
+    },
+    "/api/v1/vehicles/{vehicle_id}/fuel-calibration": {
+      "get": {
+        "operationId": "vehicle_fuel_calibration_api_v1_vehicles__vehicle_id__fuel_calibration_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vehicle_id",
+            "required": true,
+            "schema": {
+              "title": "Vehicle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FuelCalibration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Vehicle Fuel Calibration Api V1 Vehicles  Vehicle Id  Fuel Calibration Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vehicle Fuel Calibration"
       }
     },
     "/api/v1/vehicles/{vehicle_id}/fuel-entries": {
@@ -3889,7 +4205,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TripView"
+                  },
+                  "title": "Response Trips Api V1 Vehicles  Vehicle Id  Trips Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"

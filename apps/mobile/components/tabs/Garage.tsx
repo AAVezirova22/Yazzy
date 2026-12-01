@@ -18,6 +18,7 @@ import {ago,carLine,clock,fmt,greeting,lastWeek,latest,routeOf,smoothDriving,wee
 import type {Car} from './types';
 import {kindIcon,since,type Kind} from '../car';
 import {locale,t,tp} from '../i18n';
+import {tripFuelCost,tripFuelReadout} from '../fuel';
 
 type Props={vehicle:any;car:Car|null;refreshing:boolean;busy:boolean;offline:string;recorder:{label:string;live:boolean;recording:boolean};padBottom:number;
  onRefresh:()=>void;onSwitch:()=>void;onGo:(view:string)=>void;onOpenTrip:(t:any)=>void;onOpenFuel:()=>void;
@@ -32,6 +33,7 @@ type Props={vehicle:any;car:Car|null;refreshing:boolean;busy:boolean;offline:str
 export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offline,recorder,padBottom,onRefresh,onSwitch,onGo,onOpenTrip,onOpenFuel,carInfo,onOpenCar,vinModel,onSetYear,onEnterVin,onPickModel,business,onBusiness,onLook,weather,onDismissWeather,driver}:Props){
  const insets=useSafeAreaInsets(),{width}=useWindowDimensions(),carWidth=Math.min(width-24,430),reduced=useReducedMotion();
  const lastTrip=latest(car?.trips,'startAt'),lastService=latest(car?.service,'observedAt'),findingCount=car?.findings?.length??0;
+ const tripFuel=tripFuelReadout(lastTrip?.metrics,lastTrip?.fuelEstimate),tripCost=tripFuelCost(lastTrip?.fuelEstimate);
  const week=useMemo(()=>lastWeek(car?.trips),[car?.trips]),weekKm=week.reduce((a,b)=>a+b,0),fuel=car?.fuel;
  const smooth=useMemo(()=>smoothDriving(car?.trips),[car?.trips]);
  const scrollY=useSharedValue(0);
@@ -119,7 +121,8 @@ export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offl
       <Text style={[type.metric,{marginTop:8}]} numberOfLines={1}>{distance(lastTrip.metrics?.distanceKm)}</Text>
       <View style={[ui.row,{gap:10,marginTop:4,flexWrap:'wrap'}]}>
        <Text style={s.meta}>{minutes(lastTrip.metrics?.durationSeconds||0)}</Text>
-       {lastTrip.metrics?.fuelLitres!=null?<Text style={s.meta}>{lastTrip.metrics.fuelMethod==='MAF_ESTIMATE_PETROL'?'≈ ':''}{fmt(lastTrip.metrics.fuelLitres,2)} L</Text>:null}
+       {tripFuel.litres!=null?<Text style={s.meta}>{tripFuel.estimated?'≈ ':''}{fmt(tripFuel.litres,2)} L</Text>:null}
+       {tripCost?<Text style={s.meta}>{tripCost}</Text>:null}
       </View>
      </View>
      <Icon name="chevron-forward" size={16} color={c.faint}/>

@@ -21,11 +21,13 @@ from yazzy.api.schemas import (
     CorrectionInput,
     Enrollment,
     ExportInput,
+    FuelCalibration,
     FuelInput,
     MaintenanceInput,
     PrivacyInput,
     QuoteInput,
     RebuildInput,
+    TripView,
     VehicleInput,
     VehiclePatch,
     WorkOrderInput,
@@ -59,6 +61,7 @@ from yazzy.modules.advisor.model import model_client
 from yazzy.modules.advisor.service import answer, review_quote
 from yazzy.modules.fleet.devices import create_assignment, lock_device
 from yazzy.modules.fleet.service import overview, serialize
+from yazzy.modules.fuel.service import full_tanks, load_history, trip_estimates
 from yazzy.modules.identity.policy import (
     audit,
     authenticate,
@@ -588,7 +591,7 @@ def telemetry(
     }
 
 
-@app.get("/api/v1/vehicles/{vehicle_id}/trips")
+@app.get("/api/v1/vehicles/{vehicle_id}/trips", response_model=list[TripView])
 def trips(
     vehicle_id: str,
     limit: int = Query(50, ge=1, le=100),
@@ -596,22 +599,26 @@ def trips(
     ctx=Depends(authenticate),
     db=Depends(get_db, scope="function"),
 ):
-    vehicle(db, ctx, vehicle_id)
-    return [
-        serialize(t)
-        for t in db.scalars(
+    car = vehicle(db, ctx, vehicle_id)
+    rows = list(
+        db.scalars(
             select(Trip)
             .where(Trip.tenant_id == ctx.tenant_id, Trip.vehicle_id == vehicle_id)
-            .order_by(Trip.start_at.desc())
+            .order_by(Trip.start_at.desc(), Trip.id)
             .offset(offset)
             .limit(limit)
         )
-    ]
+    )
+    estimates = trip_estimates(db, car, rows, time.time())
+    return [{**serialize(row), "fuelEstimate": fuel} for row, fuel in zip(rows, estimates, strict=True)]
 
 
-@app.get("/api/v1/trips/{trip_id}")
+@app.get("/api/v1/trips/{trip_id}", response_model=TripView)
 def trip_detail(trip_id: str, ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
-    return serialize(scoped(db, Trip, ctx, trip_id))
+    trip = scoped(db, Trip, ctx, trip_id)
+    car = vehicle(db, ctx, trip.vehicle_id)
+    (fuel,) = trip_estimates(db, car, [trip], time.time())
+    return {**serialize(trip), "fuelEstimate": fuel}
 
 
 @app.post("/api/v1/trips/{trip_id}/corrections", status_code=202)
@@ -748,32 +755,36 @@ def fuel_report(
         )
     if to_at is not None:
         query, fq = query.where(Trip.start_at < to_at), fq.where(FuelEntry.observed_at < to_at)
-    entries = list(db.scalars(fq.order_by(FuelEntry.observed_at).limit(1000)))
-    tank_intervals = []
-    last_full, purchased = None, 0.0
-    for e in entries:
-        purchased += e.litres
-        if e.full_tank:
-            if last_full and e.odometer_km > last_full.odometer_km:
-                tank_intervals.append(
-                    {
-                        "from": last_full.observed_at,
-                        "to": e.observed_at,
-                        "litresPer100Km": purchased * 100 / (e.odometer_km - last_full.odometer_km),
-                        "method": "MANUAL_TANK_TO_TANK",
-                    }
-                )
-            last_full, purchased = e, 0
+    entries = list(
+        db.scalars(
+            fq.order_by(FuelEntry.observed_at, FuelEntry.odometer_km, FuelEntry.id).limit(1000)
+        )
+    )
     return {
         **aggregate(list(db.scalars(query.limit(5000)))),
         "purchasedLitres": sum(e.litres for e in entries),
-        "tankIntervals": tank_intervals,
+        "tankIntervals": [
+            {
+                "from": tank.start, "to": tank.end,
+                "litresPer100Km": tank.rate, "method": "MANUAL_TANK_TO_TANK",
+            }
+            for tank in full_tanks(entries)
+        ],
         "origin": v.origin,
         "from": from_at,
         "to": to_at,
         "periodMethod": "SESSIONS_STARTED_IN_PERIOD",
         "costMethod": "NOT_ESTIMATED",
     }
+
+
+@app.get("/api/v1/vehicles/{vehicle_id}/fuel-calibration", response_model=FuelCalibration | None)
+def vehicle_fuel_calibration(
+    vehicle_id: str, ctx=Depends(authenticate), db=Depends(get_db, scope="function")
+):
+    car = vehicle(db, ctx, vehicle_id)
+    now = time.time()
+    return load_history(db, car, now, now, now, match=True).reference(now, now)
 
 
 @app.get("/api/v1/vehicles/{vehicle_id}/diagnostics")

@@ -79,6 +79,51 @@ class FuelInput(Contract):
     idempotency_key: Identifier
 
 
+class FuelCalibration(Contract):
+    from_at: float
+    to_at: float
+    distance_km: float
+    litres_per100_km: float
+    interval_count: int
+    maf_interval_count: int
+    maf_factor: float | None
+
+
+class FuelPrice(Contract):
+    method: Literal["LATEST_PURCHASE_AT_TRIP_START"]
+    observed_at: float
+    per_litre: float
+    currency: str
+
+
+class TripFuelEstimate(Contract):
+    litres: float | None
+    litres_per100_km: float | None
+    source: Literal[
+        "VALIDATED_COUNTER", "ECU_RATE", "MAF_ESTIMATE_PETROL", "CALIBRATED_MAF", "TANK_TO_TANK_DISTANCE"
+    ] | None
+    calibration: FuelCalibration | None
+    price: FuelPrice | None
+    cost: float | None
+
+
+class TripView(Contract):
+    id: str
+    tenant_id: str
+    vehicle_id: str
+    device_id: str
+    session_id: str
+    run_id: str | None
+    origin: str
+    start_at: float
+    end_at: float | None
+    detected_at: float
+    status: str
+    metrics: dict
+    calculation_version: str
+    fuel_estimate: TripFuelEstimate | None
+
+
 class MaintenanceInput(Contract):
     description: str = Field(min_length=1, max_length=2000)
     observed_at: float

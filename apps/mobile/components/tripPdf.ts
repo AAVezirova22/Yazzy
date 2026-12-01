@@ -2,6 +2,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import {getLang,locale,t} from './i18n';
+import {fuelPriceCaption,fuelSourceLabel,tripFuelCost,tripFuelReadout,type TripFuelEstimate} from './fuel';
 
 export type SeriesPoint={observedAt:number;value:number};
 export type TripReportInput={
@@ -59,6 +60,8 @@ function sketch(route:any[],events:any[]){
 
 export function buildTripHtml({trip,vehicleName,series,mapImageBase64}:TripReportInput){
  const m=trip.metrics||{},from=trip.startAt,to=trip.endAt??trip.startAt,route:any[]=m.route||[],events:any[]=m.drivingEvents||[];
+ const fuel:TripFuelEstimate|null|undefined=trip.fuelEstimate;
+ const {litres,rate,estimated,source}=tripFuelReadout(m,fuel),cost=tripFuelCost(fuel);
  const speed=series.VEHICLE_SPEED||[],top=speed.length?Math.max(...speed.map(p=>p.value)):null;
  const avgMoving=m.distanceKm!=null&&m.movingSeconds>0?m.distanceKm/(m.movingSeconds/3600):null;
  const kmh=(v:number)=>t('{n} km/h',{n:n(v,0)});
@@ -87,9 +90,10 @@ export function buildTripHtml({trip,vehicleName,series,mapImageBase64}:TripRepor
  <h2>${esc(t('Summary'))}</h2><div class="grid">
   ${tile(t('Duration'),span(m.durationSeconds||0))}${tile(t('Distance'),dist,words(m.distanceMethod))}${tile(t('Top speed'),top==null?'—':kmh(top))}${tile(t('Average speed while moving'),avgMoving==null?'—':kmh(avgMoving))}
   ${tile(t('Moving'),span(m.movingSeconds||0))}${tile(t('Idling, engine on'),span(m.idleEngineSeconds||0))}${tile(t('Stopped, engine off'),span(m.engineOffStopSeconds||0))}${tile(t('Data gaps'),String(m.gaps??0))}
-  ${tile(t('Fuel used'),m.fuelLitres==null?'—':t('{n} L',{n:n(m.fuelLitres,2)}),words(m.fuelMethod))}${tile(t('Consumption'),m.litresPer100Km==null?'—':t('{n} L/100 km',{n:n(m.litresPer100Km,1)}))}${tile(t('Hard braking'),String(braking))}${tile(t('Hard acceleration'),String(events.length-braking))}
+  ${tile(t('Fuel used'),litres==null?'—':(estimated?'≈ ':'')+t('{n} L',{n:n(litres,2)}),fuelSourceLabel(source)??words(source))}${tile(t('Consumption'),rate==null?'—':t('{n} L/100 km',{n:n(rate,1)}))}${tile(t('Hard braking'),String(braking))}${tile(t('Hard acceleration'),String(events.length-braking))}
+  ${cost?tile(t('Estimated fuel cost'),cost,fuelPriceCaption(fuel?.price??null)??''):''}
  </div>
- ${m.fuelMethod==='UNAVAILABLE'?`<p class="muted">${esc(t('Fuel is unavailable: this car reports neither its fuel rate nor, for a petrol engine, its air flow and fuel trims, so nothing is estimated.'))}</p>`:''}
+ ${litres==null&&source==='UNAVAILABLE'?`<p class="muted">${esc(t('Fuel is unavailable: this car reports neither its fuel rate nor, for a petrol engine, its air flow and fuel trims, so nothing is estimated.'))}</p>`:''}
  <p class="muted">${m.endReason?esc(t('Trip ended: {reason}.',{reason:words(m.endReason)}))+' ':''}${esc(coverage)}</p>
  <h2>${esc(t('Route'))}</h2>${route.length?map:`<p class="muted">${esc(t('No GPS position was recorded for this trip.'))}</p>`}
  ${route.length?`<p class="muted">${esc(t('Green: start, blue: last position, red: hard braking, orange: hard acceleration.'))}</p>`:''}

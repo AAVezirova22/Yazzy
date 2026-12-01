@@ -14,6 +14,7 @@ import {CarImage} from './CarImage';
 import type {VinModel} from './vinCar';
 import {locale,t} from './i18n';
 import {iosSwipeBack} from './SwipeBack';
+import {fuelPriceCaption,fuelSourceLabel,tripFuelCost,tripFuelReadout,type TripFuelEstimate} from './fuel';
 
 // Android maps need a Google Maps key baked in at build time (see app.config.js); iOS uses Apple Maps.
 export {nativeMaps};
@@ -59,6 +60,7 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
  const m=trip.metrics,from=trip.startAt,to=trip.endAt??trip.startAt;
  const [speed,setSpeed]=useState<Series|null>(()=>seen.get(trip.id)?.[0]??null),[rpm,setRpm]=useState<Series|null>(()=>seen.get(trip.id)?.[1]??null),[failed,setFailed]=useState('');
  const [expanded,setExpanded]=useState(false),[exporting,setExporting]=useState(false),insets=useSafeAreaInsets(),inlineMap=useRef<MapView|null>(null);
+ const [fuelDetail,setFuelDetail]=useState<{id:string;estimate:TripFuelEstimate|null}|null>(null);
  const route:LatLng[]=useMemo(()=>(m.route||[]).map((p:any)=>({latitude:p.latitude,longitude:p.longitude})),[trip.id]);
  useEffect(()=>{
   if(seen.has(trip.id))return;
@@ -67,9 +69,17 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
   Promise.all([query('VEHICLE_SPEED'),query('ENGINE_RPM')]).then(([a,b])=>{seen.set(trip.id,[a,b]);if(seen.size>20)seen.delete(seen.keys().next().value as string);if(active){setSpeed(a);setRpm(b);}}).catch(e=>{if(active)setFailed((e as Error).message)});
   return()=>{active=false;};
  },[trip.id]);
+ useEffect(()=>{
+  let active=true;
+  call(`/trips/${trip.id}`).then(detail=>{
+   if(active&&detail.fuelEstimate!==undefined)setFuelDetail({id:trip.id,estimate:detail.fuelEstimate});
+  }).catch(()=>{});
+  return()=>{active=false;};
+ },[trip.id,call]);
  const speeds=(speed?.points||[]).map(p=>p.value),topSpeed=speeds.length?Math.max(...speeds):null;
  const events:DrivingEvent[]=m.drivingEvents||[],braking=events.filter(e=>e.type==='HARD_BRAKING').length,accelerating=events.length-braking;
- const estimated=m.fuelMethod==='MAF_ESTIMATE_PETROL',stationary=trip.status==='STATIONARY';
+ const fuel:TripFuelEstimate|null|undefined=fuelDetail!==null&&fuelDetail.id===trip.id?fuelDetail.estimate:trip.fuelEstimate;
+ const {source,litres,rate,estimated}=tripFuelReadout(m,fuel),stationary=trip.status==='STATIONARY';
  async function exportPdf(){
   setExporting(true);
   try{
@@ -77,7 +87,7 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
    const entries=await Promise.all(REPORT_SIGNALS.map(async([id])=>{try{const r=await call(`/vehicles/${vehicleId}/telemetry?signal=${id}&from=${from-1}&to=${to+1}&resolution=300`);return [id,(r.points||[]) as SeriesPoint[]] as const;}catch{return [id,[] as SeriesPoint[]] as const;}}));
    let mapImageBase64:string|null=null;
    try{if(nativeMaps&&inlineMap.current)mapImageBase64=await inlineMap.current.takeSnapshot({format:'png',quality:1,result:'base64'});}catch{/* the report falls back to a drawn route */}
-   await exportTripPdf({trip,vehicleName,series:Object.fromEntries(entries),mapImageBase64});
+   await exportTripPdf({trip:{...trip,fuelEstimate:fuel},vehicleName,series:Object.fromEntries(entries),mapImageBase64});
   }catch(e){Alert.alert(t('Export failed'),(e as Error).message);}
   finally{setExporting(false);}
  }
@@ -99,9 +109,9 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
     <View style={s.heroStats}>
      <HeroStat label={t('Duration')} value={minutes(m.durationSeconds||0)}/>
      <View style={s.heroDivider}/>
-     <HeroStat label={t(estimated?'Fuel (est.)':'Fuel')} value={m.fuelLitres!=null?`${estimated?'≈ ':''}${t('{n} L',{n:num(m.fuelLitres,2)})}`:t('n/a')}/>
+     <HeroStat label={t(estimated?'Fuel (est.)':'Fuel')} value={litres!=null?`${estimated?'≈ ':''}${t('{n} L',{n:num(litres,2)})}`:t('n/a')}/>
      <View style={s.heroDivider}/>
-     <HeroStat label={t('Per 100 km')} value={m.litresPer100Km!=null?t('{n} L',{n:num(m.litresPer100Km)}):'—'}/>
+     <HeroStat label={t('Per 100 km')} value={rate!=null?t('{n} L',{n:num(rate)}):'—'}/>
     </View>
     <View style={[ui.row,{gap:8,marginTop:16,flexWrap:'wrap'}]}>
      {stationary?<Chip icon="pause" label={t('Stationary')}/>:events.length?<Chip dot={braking?c.red:c.amber} label={eventChip}/>:<Chip dot={c.green} label={t('Smooth drive')}/>}
@@ -109,6 +119,7 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
     <View style={s.heroCar} pointerEvents="none"><CarImage vinModel={vinModel} width={170}/></View>
    </View>
 
+   {fuel?<FuelCost estimate={fuel} coverage={m.fuelCoverage} active={trip.status==='ACTIVE'||trip.status==='PAUSED'}/>:null}
    {route.length?<View style={[ui.card,{padding:0,overflow:'hidden'}]}>
     <MapPreview region={regionFor(route)} height={210} onPress={()=>setExpanded(true)} onReady={map=>{inlineMap.current=map;}} label={t('Open the route on a map')}
      fallback={<RouteArt route={route} style={StyleSheet.absoluteFill} stroke={5} markers={events.filter(e=>e.latitude!=null).map(e=>({latitude:e.latitude as number,longitude:e.longitude as number,color:eventColor(e)}))}/>}>
@@ -128,10 +139,9 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
     <Tile style={s.half} icon="speedometer-outline" label={t('Top speed')} value={topSpeed!=null?num(topSpeed,0):'—'} unit={topSpeed!=null?t('km/h'):undefined}/>
     <Tile style={s.half} icon="time-outline" label={t('Moving')} value={minutes(m.movingSeconds||0)}/>
     <Tile style={s.half} icon="hourglass-outline" label={t('Idling')} value={minutes(m.idleEngineSeconds||0)} caption={t('Engine on, standing')}/>
-    <Tile style={s.half} icon="leaf-outline" tone="green" label={t('Per 100 km')} value={m.litresPer100Km!=null?num(m.litresPer100Km):'—'} unit={m.litresPer100Km!=null?t('L'):undefined} caption={estimated?t('Estimated from air flow'):undefined}/>
+    <Tile style={s.half} icon="leaf-outline" tone="green" label={t('Per 100 km')} value={num(rate)} unit={rate!=null?t('L'):undefined} caption={estimated?fuelSourceLabel(source)??undefined:undefined}/>
    </View>
-   {m.fuelMethod==='UNAVAILABLE'&&<Text style={[ui.caption,{marginBottom:14}]}>{t('Fuel unavailable: this car reports neither its fuel rate nor, for a petrol engine, its air flow and fuel trims, so nothing is estimated.')}</Text>}
-   {estimated&&<Text style={[ui.caption,{marginBottom:14}]}>{t("Fuel is estimated from the engine's air flow and fuel trims, because this car does not report its fuel rate. Expect it within about 10% of the pump.")}</Text>}
+   {!fuel&&source==='UNAVAILABLE'&&<Text style={[ui.caption,{marginBottom:14}]}>{t('Fuel unavailable: this car reports neither its fuel rate nor, for a petrol engine, its air flow and fuel trims, so nothing is estimated.')}</Text>}
 
    <View style={ui.card}>
     <View style={[ui.row,{justifyContent:'space-between',marginBottom:6}]}>
@@ -167,6 +177,24 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
    more={events.length?<View>{events.map(e=><EventRow key={e.type+e.time} event={e}/>)}</View>:<Text style={[ui.body,{paddingVertical:8}]}>{t('A smooth drive: no hard braking or acceleration.')}</Text>}>
    <RouteLayers route={route} events={events}/>
   </FullMap>:null}
+ </View>;
+}
+
+function FuelCost({estimate,coverage,active}:{estimate:TripFuelEstimate;coverage?:number;active:boolean}){
+ const amount=tripFuelCost(estimate),source=fuelSourceLabel(estimate.source),price=fuelPriceCaption(estimate.price);
+ const calibrated=estimate.source==='CALIBRATED_MAF',tankBased=estimate.source==='TANK_TO_TANK_DISTANCE';
+ const intervals=calibrated?estimate.calibration?.mafIntervalCount:estimate.calibration?.intervalCount;
+ return <View style={[ui.card,{gap:6}]}>
+  <View style={[ui.row,{justifyContent:'space-between',gap:12}]}>
+   <Text style={[ui.title,{flex:1}]}>{t('Estimated fuel cost')}</Text>
+   <Text style={[type.metric,{flexShrink:1,textAlign:'right'}]} numberOfLines={1} adjustsFontSizeToFit>{amount??'—'}</Text>
+  </View>
+  {price?<Text style={ui.caption}>{price}</Text>:null}
+  {source?<Text style={ui.body}>{source}</Text>:null}
+  {intervals?<Text style={ui.caption}>{t('Full-tank intervals used: {n}',{n:intervals})}</Text>:null}
+  {source&&!tankBased&&coverage!=null?<Text style={ui.caption}>{t('Recorded fuel coverage: {n}%',{n:Math.round(coverage*100)})}</Text>:null}
+  {!amount?<Text style={ui.body}>{t(active?'Fuel cost is available when the trip ends.':!source?
+   'There is not enough fuel data or calibrated distance for this trip.':'A fuel purchase within 90 days before this trip is needed to price it.')}</Text>:null}
  </View>;
 }
 

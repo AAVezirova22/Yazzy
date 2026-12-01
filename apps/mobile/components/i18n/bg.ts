@@ -1078,6 +1078,23 @@ export const BG:Record<string,string>={
  "Power saving turns GPS off":"Пестенето на енергия изключва GPS",
  "With the screen off the phone stops GPS, so trips are drawn as straight lines. Turn Power saving off while you drive.":"При изключен екран телефонът спира GPS и пътуванията се чертаят като прави линии. Изключете пестенето на енергия, докато шофирате.",
  "Open battery settings":"Отвори настройките на батерията",
+ "A fuel purchase within 90 days before this trip is needed to price it.":"За оценка на цената е нужно зареждане до 90 дни преди пътуването.",
+ "Airflow correction ×{factor} from matched tanks: {n}":"Корекция по въздушния поток ×{factor} според съпоставени резервоари: {n}",
+ "Airflow estimate calibrated against full tanks":"Оценка по въздушния поток, калибрирана с пълни резервоари",
+ "Could not load tank calibration. Pull down to refresh.":"Калибрирането не се зареди. Плъзнете надолу за обновяване.",
+ "Estimated fuel cost":"Очакван разход за гориво",
+ "Fuel cost is available when the trip ends.":"Цената на горивото е достъпна след края на пътуването.",
+ "Fuel rate reported by the car":"Разход, отчетен от автомобила",
+ "Full-tank intervals used: {n}":"Използвани интервали между пълни зареждания: {n}",
+ "Last purchase before departure · {price}/L · {date}":"Последно зареждане преди потегляне · {price}/л · {date}",
+ "Log two full tanks at least 100 km apart, plus any partial fills between them.":"Запишете две пълни зареждания на поне 100 км едно от друго и всички частични зареждания между тях.",
+ "Recorded fuel coverage: {n}%":"Покритие на отчетените данни за гориво: {n}%",
+ "Tank-to-tank calibration":"Калибриране по пълни резервоари",
+ "The purchase time must be in the past.":"Часът на зареждането трябва да е в миналото.",
+ "There is not enough fuel data or calibrated distance for this trip.":"За това пътуване няма достатъчно данни за горивото или надежден пробег с калибриран разход.",
+ "This car’s tank average is used when a trip has reliable distance but too little fuel data.":"Средният разход на този автомобил се използва при надежден пробег и недостатъчни данни за горивото.",
+ "Trip distance × this car’s tank average":"Пробег на пътуването × средния разход на този автомобил",
+ "Validated fuel counter":"Проверен брояч за гориво",
 };
 
 /** Counted texts: [one, other]. */

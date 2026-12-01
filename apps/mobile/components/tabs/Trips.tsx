@@ -11,6 +11,7 @@ import type {Spot} from '../car';
 import {distance,minutes} from '../TripDetail';
 import {clock,fmt,routeOf,weekday} from '../format';
 import {t,tp} from '../i18n';
+import {tripFuelCost,tripFuelReadout} from '../fuel';
 
 type Props={vehicle:any;trips:any[]|null;spot:(Spot&{source:'recorder'|'trip'})|null;live:boolean;refreshing:boolean;busy:boolean;offline:string;padBottom:number;onRefresh:()=>void;onOpenTrip:(t:any)=>void;onRebuild:()=>void};
 
@@ -99,6 +100,7 @@ export function Loading({text}:{text:string}){return <View style={[ui.card,{alig
 const TripRow=memo(function TripRow({trip:d,onOpen}:{trip:any;onOpen:(t:any)=>void}){
  const open=d.metrics&&d.startAt!=null,route=routeOf(d),events:any[]=d.metrics?.drivingEvents||[],stationary=d.status==='STATIONARY';
  const braking=events.filter(e=>e.type==='HARD_BRAKING').length;
+ const {litres,rate,estimated}=tripFuelReadout(d.metrics,d.fuelEstimate),cost=tripFuelCost(d.fuelEstimate);
  return <PressableScale accessibilityRole="button" disabled={!open} onPress={()=>onOpen(d)} style={[ui.card,s.row]}>
   {route.length?<RouteArt route={route} style={s.thumb} stroke={2.5} grid={false}/>:<View style={[s.thumb,s.thumbEmpty]}><Icon name={stationary?'pause':'navigate'} size={20} color={c.blue}/></View>}
   <View style={{flex:1}}>
@@ -107,8 +109,9 @@ const TripRow=memo(function TripRow({trip:d,onOpen}:{trip:any;onOpen:(t:any)=>vo
     <Text style={s.distance}>{stationary?t('Stationary'):distance(d.metrics.distanceKm)}</Text>
     <View style={[ui.row,{gap:12,marginTop:2,flexWrap:'wrap'}]}>
      <Text style={s.meta}>{minutes(d.metrics.durationSeconds||0)}</Text>
-     {d.metrics.fuelLitres!=null?<Text style={s.meta}>{d.metrics.fuelMethod==='MAF_ESTIMATE_PETROL'?'≈ ':''}{fmt(d.metrics.fuelLitres,2)} L</Text>:null}
-     {d.metrics.litresPer100Km!=null?<Text style={s.meta}>{fmt(d.metrics.litresPer100Km)} L/100</Text>:null}
+     {litres!=null?<Text style={s.meta}>{estimated?'≈ ':''}{fmt(litres,2)} L</Text>:null}
+     {rate!=null?<Text style={s.meta}>{fmt(rate)} L/100</Text>:null}
+     {cost?<Text style={s.meta}>{cost}</Text>:null}
     </View>
     {events.length?<View style={{marginTop:8}}><Chip tone={braking?'red':'amber'} label={tp(events.length,'{n} hard event','{n} hard events')}/></View>:null}
    </>:null}

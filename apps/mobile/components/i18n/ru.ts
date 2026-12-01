@@ -1078,6 +1078,23 @@ export const RU:Record<string,string>={
  "Power saving turns GPS off":"Энергосбережение отключает GPS",
  "With the screen off the phone stops GPS, so trips are drawn as straight lines. Turn Power saving off while you drive.":"При выключенном экране телефон останавливает GPS, и поездки рисуются прямыми линиями. Отключайте энергосбережение, когда едете.",
  "Open battery settings":"Открыть настройки батареи",
+ "A fuel purchase within 90 days before this trip is needed to price it.":"Для оценки стоимости нужна заправка в течение 90 дней до поездки.",
+ "Airflow correction ×{factor} from matched tanks: {n}":"Поправка по расходу воздуха ×{factor} по сопоставленным бакам: {n}",
+ "Airflow estimate calibrated against full tanks":"Оценка по расходу воздуха, откалиброванная по полным бакам",
+ "Could not load tank calibration. Pull down to refresh.":"Не удалось загрузить калибровку. Потяните вниз для обновления.",
+ "Estimated fuel cost":"Оценка стоимости топлива",
+ "Fuel cost is available when the trip ends.":"Стоимость топлива доступна после окончания поездки.",
+ "Fuel rate reported by the car":"Расход по данным автомобиля",
+ "Full-tank intervals used: {n}":"Использовано интервалов между полными заправками: {n}",
+ "Last purchase before departure · {price}/L · {date}":"Последняя заправка до начала поездки · {price}/л · {date}",
+ "Log two full tanks at least 100 km apart, plus any partial fills between them.":"Запишите две полные заправки с разницей пробега не менее 100 км и все частичные заправки между ними.",
+ "Recorded fuel coverage: {n}%":"Покрытие записанных данных о топливе: {n}%",
+ "Tank-to-tank calibration":"Калибровка по полным бакам",
+ "The purchase time must be in the past.":"Время заправки должно быть в прошлом.",
+ "There is not enough fuel data or calibrated distance for this trip.":"Для этой поездки недостаточно данных о топливе или надёжного пробега с калибровкой расхода.",
+ "This car’s tank average is used when a trip has reliable distance but too little fuel data.":"Средний расход этого автомобиля используется при надёжном пробеге и недостатке данных о топливе.",
+ "Trip distance × this car’s tank average":"Пробег поездки × средний расход этого автомобиля",
+ "Validated fuel counter":"Проверенный счётчик топлива",
 };
 
 /** Counted texts: [one (1, 21…), few (2–4, 22…), many (5–20, 0…)]. */

@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Keyboard,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import DateTimePicker,{DateTimePickerAndroid} from '@react-native-community/datetimepicker';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {purchaseKey,purchaseNumber,purchaseTime,type FuelPurchaseInput} from './fuel';
+import {purchaseKey,purchaseNumber,type FuelPurchaseInput} from './fuel';
 import {Button,Icon,Notice,RoundButton,ScreenHeader,Segment} from './kit';
 import {locale,t} from './i18n';
 import {kmText} from './service';
@@ -17,7 +17,7 @@ export function FuelPurchaseForm({vehicleName,odometerKm,currency,pending,onBack
  const [litres,setLitres]=useState(pending?String(pending.litres):''),[cost,setCost]=useState(pending?String(pending.totalPaid):'');
  const [currencyCode,setCurrency]=useState(pending?.currency??currency),[km,setKm]=useState(pending?String(pending.odometerKm):'');
  const [date,setDate]=useState(()=>pending?new Date(pending.observedAt*1000):new Date()),[full,setFull]=useState(pending?.fullTank??false);
- const [dateOpen,setDateOpen]=useState(false),[keyboard,setKeyboard]=useState(0),[error,setError]=useState('');
+ const [picker,setPicker]=useState<'date'|'time'|null>(null),[keyboard,setKeyboard]=useState(0),[error,setError]=useState('');
  useEffect(()=>{
   if(Platform.OS!=='android')return;
   const show=Keyboard.addListener('keyboardDidShow',e=>setKeyboard(e.endCoordinates.height));
@@ -28,19 +28,25 @@ export function FuelPurchaseForm({vehicleName,odometerKm,currency,pending,onBack
  const volume=purchaseNumber(litres),amount=purchaseNumber(cost),odometer=purchaseNumber(km),code=currencyCode.trim().toUpperCase();
  const volumeOk=volume!==null&&volume>0&&volume<=500,costOk=amount!==null&&amount<=100000;
  const kmOk=odometer!==null&&odometer<=1e8,currencyOk=/^[A-Z]{3}$/.test(code);
- const formLocked=busy||!!pending,now=new Date(),dateOk=date.toDateString()===now.toDateString()||date<=now;
+ const formLocked=busy||!!pending,now=new Date(),dateOk=date<=now;
  const canSave=volumeOk&&costOk&&kmOk&&currencyOk&&dateOk;
- const chooseDate=()=>{
+ const changeDate=(mode:'date'|'time',value:Date)=>{
+  setDate(current=>mode==='date'?
+   new Date(value.getFullYear(),value.getMonth(),value.getDate(),current.getHours(),current.getMinutes()):
+   new Date(current.getFullYear(),current.getMonth(),current.getDate(),value.getHours(),value.getMinutes()));
+ };
+ const choose=(mode:'date'|'time')=>{
   Keyboard.dismiss();
-  if(Platform.OS==='android')DateTimePickerAndroid.open({value:date,mode:'date',maximumDate:new Date(),onChange:(e,day)=>{if(e.type==='set'&&day)setDate(day);}});
-  else setDateOpen(value=>!value);
+  if(Platform.OS==='android')DateTimePickerAndroid.open({value:date,mode,maximumDate:mode==='date'?now:undefined,
+   onChange:(e,value)=>{if(e.type==='set'&&value)changeDate(mode,value);}});
+  else setPicker(value=>value===mode?null:mode);
  };
  async function save(){
   if(requestInFlight.current||(!pending&&!canSave))return;
   const purchase=pending??{
-   litres:volume!,totalPaid:amount!,currency:code,odometerKm:odometer!,fullTank:full,observedAt:purchaseTime(date,new Date()),idempotencyKey:purchaseKey(),
+   litres:volume!,totalPaid:amount!,currency:code,odometerKm:odometer!,fullTank:full,observedAt:Math.floor(date.getTime()/1000),idempotencyKey:purchaseKey(),
   };
-  requestInFlight.current=true;onSavingChange(true);setError('');setDateOpen(false);Keyboard.dismiss();
+  requestInFlight.current=true;onSavingChange(true);setError('');setPicker(null);Keyboard.dismiss();
   try{await onSave(purchase);}
   catch(e){setError((e as Error).message);}
   finally{requestInFlight.current=false;onSavingChange(false);}
@@ -54,13 +60,27 @@ export function FuelPurchaseForm({vehicleName,odometerKm,currency,pending,onBack
    {error?<View accessibilityLiveRegion="polite" style={s.notice}><Notice tone="error">{error}</Notice></View>:null}
    {pending&&!busy?<View style={s.notice}><Notice icon="refresh-outline">{t('This purchase is awaiting confirmation. Retry to save it without creating a duplicate.')}</Notice></View>:null}
    <View style={ui.card}>
-    <Text style={s.label}>{t('Date')}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={t('Date')} accessibilityState={{disabled:formLocked}} disabled={formLocked}
-     onPress={chooseDate} style={[ui.input,s.dateButton]}>
-     <Text style={s.dateText}>{date.toLocaleDateString(locale(),{day:'numeric',month:'long',year:'numeric'})}</Text>
-     <Icon name="calendar-outline" color={c.muted}/>
-    </Pressable>
-    {dateOpen&&Platform.OS==='ios'?<DateTimePicker value={date} mode="date" display="inline" maximumDate={now} onChange={(_,day)=>{if(day)setDate(day);}}/>:null}
+    <View style={[ui.row,{gap:12}]}>
+     <View style={{flex:3,minWidth:0}}>
+      <Text style={s.label}>{t('Date')}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Date')} accessibilityState={{disabled:formLocked}} disabled={formLocked}
+       onPress={()=>choose('date')} style={[ui.input,s.dateButton]}>
+       <Text style={s.dateText} numberOfLines={1} adjustsFontSizeToFit>{date.toLocaleDateString(locale(),{day:'numeric',month:'short',year:'numeric'})}</Text>
+       <Icon name="calendar-outline" color={c.muted}/>
+      </Pressable>
+     </View>
+     <View style={{flex:2,minWidth:0}}>
+      <Text style={s.label}>{t('Time')}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Time')} accessibilityState={{disabled:formLocked}} disabled={formLocked}
+       onPress={()=>choose('time')} style={[ui.input,s.dateButton]}>
+       <Text style={s.dateText} numberOfLines={1} adjustsFontSizeToFit>{date.toLocaleTimeString(locale(),{hour:'numeric',minute:'2-digit'})}</Text>
+       <Icon name="time-outline" color={c.muted}/>
+      </Pressable>
+     </View>
+    </View>
+    {picker&&Platform.OS==='ios'?<DateTimePicker value={date} mode={picker} display={picker==='date'?'inline':'spinner'}
+     maximumDate={picker==='date'?now:undefined} onChange={(_,value)=>{if(value)changeDate(picker,value);}}/>:null}
+    {!dateOk?<Text style={s.error}>{t('The purchase time must be in the past.')}</Text>:null}
     <NumberField label={t('Litres')} value={litres} onChange={setLitres} disabled={formLocked} invalid={!!litres.trim()&&!volumeOk}
      error={t('Enter more than 0 and up to 500 litres.')}/>
     <View style={[ui.row,{gap:12,alignItems:'flex-start'}]}>
@@ -103,7 +123,7 @@ function NumberField({label,value,onChange,disabled,invalid,error}:{label:string
 const s=StyleSheet.create({
  page:{flex:1,backgroundColor:c.bg},back:{alignSelf:'flex-start',marginBottom:14},backAction:{marginVertical:0,paddingHorizontal:14},notice:{marginBottom:12},
  label:{fontFamily:F[700],fontSize:13,color:c.ink2,marginBottom:6},bad:{borderColor:c.red},error:{...ui.caption,color:c.red,marginBottom:10},
- dateButton:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},dateText:{fontFamily:F[600],fontSize:15,color:c.ink},
+ dateButton:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6},dateText:{flexShrink:1,fontFamily:F[600],fontSize:15,color:c.ink},
  link:{fontFamily:F[700],fontSize:13,color:c.blue},suggestion:{alignSelf:'flex-start',paddingVertical:8,marginTop:-6,marginBottom:10},
  footer:{backgroundColor:c.frost,borderTopWidth:StyleSheet.hairlineWidth,borderColor:c.frostLine,paddingHorizontal:16,paddingTop:12},
 });

@@ -463,7 +463,8 @@ export default function App(){
   <CarLook open={lookOpen} vinModel={report?.vinModel} onClose={()=>setLookOpen(false)}/>
 
   {vehicle?<FuelScreen key={session+'-'+vehicle.id} open={fuelOpen} vehicleId={vehicle.id} vehicleName={vehicle.name}
-   odometerKm={carInfo.odometerKm??vehicle.odometerKm} canAdd={canAddFuel} onClose={closeFuel}/>:null}
+   odometerKm={carInfo.odometerKm??vehicle.odometerKm} canAdd={canAddFuel}
+   canCalibrate={vehicle.powertrain!=='EV'&&vehicle.fuelType!=='ELECTRIC'} onClose={closeFuel} onPurchaseSaved={()=>{void refresh(true);}}/>:null}
 
   <Welcome open={welcome&&!locked} name={server.account?.name} onClose={closeWelcome} onConnect={()=>{closeWelcome();go('Connect');}}/>
 
