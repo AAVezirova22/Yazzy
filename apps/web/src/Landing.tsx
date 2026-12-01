@@ -1,9 +1,9 @@
-import {useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject} from 'react';
+import {useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode} from 'react';
 import {Activity, Check, ChevronDown, CircleCheck, FlaskConical, Fuel, Route, X} from 'lucide-react';
 import {copy, initialLang, saveLang, type Key, type Lang} from './landing/i18n';
 import {AppScreen, TABS, type Tab} from './landing/screens';
 import Finder from './landing/Finder';
-import {usePhoneMotion} from './landing/morph';
+import {usePhoneTilt} from './landing/tilt';
 import './landing/landing.css';
 
 type Props = {
@@ -37,36 +37,31 @@ function usePhoneScale(wide: number, narrow: number, reserve = 0) {
   return scale;
 }
 
-/** The hero phone: big, floating in 3D, following the mouse and stepping through the app's screens. Once the page
- * scrolls it shows the tour's screen, since it is about to land on the tour's phone (see usePhoneMotion). */
-function HeroPhone({t, docking, tourTab, morph, tilt}: {t: (k: Key) => string; docking: boolean; tourTab: Tab; morph: RefObject<HTMLDivElement | null>; tilt: RefObject<HTMLDivElement | null>}) {
-  // As large as fits: the wordmark and header take about 330 px above it, and the whole phone stays on the first screen.
-  const scale = usePhoneScale(0.92, 0.72, 330);
+/** The hero phone: big, floating in 3D, following the mouse and stepping through the app's screens. */
+function HeroPhone({t}: {t: (k: Key) => string}) {
+  // As large as fits: the wordmark and header take about 270 px above it, and the whole phone stays on the first screen.
+  const scale = usePhoneScale(1, 0.78, 270);
+  const tilt = useRef<HTMLDivElement>(null);
+  usePhoneTilt(tilt);
   const [step, setStep] = useState(0);
   useEffect(() => {
-    if (docking) return;
     const id = window.setInterval(() => { if (!document.hidden) setStep(s => s + 1); }, HERO_STEP_MS);
     return () => window.clearInterval(id);
-  }, [docking]);
-  const target = docking ? tourTab : HERO_ORDER[step % HERO_ORDER.length];
-  // The screen shown and the one it replaced, so each change slides in like a push in the app.
-  const [view, setView] = useState<{cur: Tab; prev: Tab | null; n: number}>({cur: target, prev: null, n: 0});
-  useEffect(() => { setView(v => v.cur === target ? v : {cur: target, prev: v.cur, n: v.n + 1}); }, [target]);
+  }, []);
+  const current = HERO_ORDER[step % HERO_ORDER.length], previous = HERO_ORDER[(step + HERO_ORDER.length - 1) % HERO_ORDER.length];
   return <div className="hero-stage" aria-hidden="true">
-    <div className="hero-morph" ref={morph}>
-      <div className="hero-tilt" ref={tilt}>
-        <div className="hero-float">
-          <Phone scale={scale} className="hero-phone">
-            {view.prev && <div key={'out' + view.n} className="hero-screen out"><AppScreen t={t} tab={view.prev} live={false}/></div>}
-            <div key={'in' + view.n} className={'hero-screen in' + (view.n === 0 ? ' first' : '')}><AppScreen t={t} tab={view.cur}/></div>
-          </Phone>
-          <div className="hero-chip c1"><CircleCheck size={16}/>{t('appAllClear')}</div>
-          <div className="hero-chip c2"><Route size={16}/>7.87 km · 16 min</div>
-          <div className="hero-chip c3"><Fuel size={16}/>5.8 L/100</div>
-        </div>
+    <div className="hero-tilt" ref={tilt}>
+      <div className="hero-float">
+        <Phone scale={scale} className="hero-phone">
+          {step > 0 && <div key={'out' + step} className="hero-screen out"><AppScreen t={t} tab={previous} live={false}/></div>}
+          <div key={'in' + step} className={'hero-screen in' + (step === 0 ? ' first' : '')}><AppScreen t={t} tab={current}/></div>
+        </Phone>
+        <div className="hero-chip c1"><CircleCheck size={16}/>{t('appAllClear')}</div>
+        <div className="hero-chip c2"><Route size={16}/>7.87 km · 16 min</div>
+        <div className="hero-chip c3"><Fuel size={16}/>5.8 L/100</div>
       </div>
-      <div className="hero-shadow"/>
     </div>
+    <div className="hero-shadow"/>
   </div>;
 }
 
@@ -88,18 +83,19 @@ function DotNav({t, active}: {t: (k: Key) => string; active: string}) {
   </nav>;
 }
 
-function Tour({t, tab, setTab, slot, section}: {t: (k: Key) => string; tab: Tab; setTab: (tab: Tab) => void; slot: RefObject<HTMLDivElement | null>; section: RefObject<HTMLElement | null>}) {
+function Tour({t}: {t: (k: Key) => string}) {
+  const [tab, setTab] = useState<Tab>('home');
   // The fixed header (88), the tab blocks (74 + 18 gap) and a bottom margin (32) share the screen with the phone.
   const scale = usePhoneScale(0.78, 0.66, 88 + 92 + 32);
   const k = (suffix: string) => (tab + suffix) as Key;
-  return <section className="lp-tour" id="tour" aria-labelledby="tour-title" ref={section}>
+  return <section className="lp-tour" id="tour" aria-labelledby="tour-title">
     <div className="lp-tour-device">
       <div className="lp-blocks" role="tablist" aria-label={t('tourOverline')}>
         {TABS.map(({key, label, icon: Icon}) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'on' : ''} onClick={() => setTab(key)}>
           <Icon size={20}/><span>{t(label)}</span>
         </button>)}
       </div>
-      <div className="tour-slot" ref={slot}><Phone scale={scale} className="tour-phone"><div className="tour-screen" key={tab}><AppScreen t={t} tab={tab} onSelect={setTab}/></div></Phone></div>
+      <Phone scale={scale} className="tour-phone"><div className="tour-screen" key={tab}><AppScreen t={t} tab={tab} onSelect={setTab}/></div></Phone>
     </div>
     <div className="lp-tour-copy">
       <span className="lp-over">{t('tourOverline')}</span>
@@ -118,13 +114,6 @@ export default function Landing({config,busy,error,signIn,openFleet}:Props){
   const t = useCallback((key: Key) => copy[lang][key], [lang]);
   const setLang = (l: Lang) => { setLangState(l); saveLang(l); };
   useEffect(() => { document.documentElement.lang = lang; return () => { document.documentElement.lang = 'en'; }; }, [lang]);
-
-  // The hero phone morphs into the tour's phone as the page scrolls.
-  const [tourTab, setTourTab] = useState<Tab>('home');
-  const [docking, setDocking] = useState(false);
-  const morph = useRef<HTMLDivElement>(null), tilt = useRef<HTMLDivElement>(null);
-  const slot = useRef<HTMLDivElement>(null), tourSection = useRef<HTMLElement>(null);
-  usePhoneMotion({morph, tilt, target: slot, section: tourSection}, setDocking);
 
   const [active, setActive] = useState('top');
   useEffect(() => {
@@ -161,11 +150,11 @@ export default function Landing({config,busy,error,signIn,openFleet}:Props){
       <h1 id="hero-title" className="lp-word" aria-label="Yazzy">{'YAZZY'.split('').map((c, i) => <span key={i} style={{'--i': i} as CSSProperties} aria-hidden="true">{c}</span>)}</h1>
       <p className="lp-hero-line">{t('heroLine')}</p>
       {error&&!dialog&&<p className="lp-error" role="alert">{error}</p>}
-      <HeroPhone t={t} docking={docking} tourTab={tourTab} morph={morph} tilt={tilt}/>
+      <HeroPhone t={t}/>
       <a className="lp-scroll" href="#tour" onClick={e=>{e.preventDefault();document.getElementById('tour')?.scrollIntoView({behavior:'smooth'});}}><ChevronDown size={16}/>{t('scroll')}</a>
     </section>
 
-    <Tour t={t} tab={tourTab} setTab={setTourTab} slot={slot} section={tourSection}/>
+    <Tour t={t}/>
 
     <section className="lp-finder" id="finder" aria-labelledby="finder-title">
       <div className="lp-finder-head">
