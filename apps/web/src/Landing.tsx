@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode} from 'react';
-import {Activity, Check, ChevronDown, CircleCheck, FlaskConical, Fuel, Route} from 'lucide-react';
+import {Activity, Check, ChevronDown, CircleCheck, FlaskConical, Fuel, Route, X} from 'lucide-react';
 import {copy, initialLang, saveLang, type Key, type Lang} from './landing/i18n';
 import {AppScreen, TABS, type Tab} from './landing/screens';
 import Finder from './landing/Finder';
@@ -24,8 +24,13 @@ function Phone({scale, children, className = ''}: {scale: number; children: Reac
   </div>;
 }
 
-function usePhoneScale(wide: number, narrow: number) {
-  const pick = () => typeof window !== 'undefined' && window.innerWidth < 720 ? narrow : wide;
+/** Phone scale for the window: `narrow` on phones, else `wide`; with `reserve` (px of other content in the same
+ * screenful), small enough that the whole phone fits under it. */
+function usePhoneScale(wide: number, narrow: number, reserve = 0) {
+  const pick = () => {
+    const base = window.innerWidth < 720 ? narrow : wide;
+    return reserve ? Math.max(0.42, Math.min(base, (window.innerHeight - reserve) / 866)) : base;
+  };
   const [scale, setScale] = useState(pick);
   useEffect(() => { const on = () => setScale(pick()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
   return scale;
@@ -33,7 +38,8 @@ function usePhoneScale(wide: number, narrow: number) {
 
 /** The hero phone: floats in 3D and steps through the app's screens like a product video. */
 function HeroPhone({t}: {t: (k: Key) => string}) {
-  const scale = usePhoneScale(0.74, 0.6);
+  // The wordmark and header take about 300 px above the phone; keep the whole phone on the first screen.
+  const scale = usePhoneScale(0.74, 0.6, 310);
   const [step, setStep] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => { if (!document.hidden) setStep(s => s + 1); }, HERO_STEP_MS);
@@ -47,8 +53,8 @@ function HeroPhone({t}: {t: (k: Key) => string}) {
         <div key={'in' + step} className={'hero-screen in' + (step === 0 ? ' first' : '')}><AppScreen t={t} tab={current}/></div>
       </Phone>
       <div className="hero-chip c1"><CircleCheck size={16}/>{t('appAllClear')}</div>
-      <div className="hero-chip c2"><Route size={16}/>24.6 km · 31 min</div>
-      <div className="hero-chip c3"><Fuel size={16}/>6.4 L/100</div>
+      <div className="hero-chip c2"><Route size={16}/>7.87 km · 16 min</div>
+      <div className="hero-chip c3"><Fuel size={16}/>5.8 L/100</div>
     </div>
     <div className="hero-shadow"/>
   </div>;
@@ -74,7 +80,8 @@ function DotNav({t, active}: {t: (k: Key) => string; active: string}) {
 
 function Tour({t}: {t: (k: Key) => string}) {
   const [tab, setTab] = useState<Tab>('home');
-  const scale = usePhoneScale(0.78, 0.66);
+  // The fixed header (88), the tab blocks (74 + 18 gap) and a bottom margin (32) share the screen with the phone.
+  const scale = usePhoneScale(0.78, 0.66, 88 + 92 + 32);
   const k = (suffix: string) => (tab + suffix) as Key;
   return <section className="lp-tour" id="tour" aria-labelledby="tour-title">
     <div className="lp-tour-device">
@@ -155,16 +162,20 @@ export default function Landing({config,busy,error,signIn,openFleet}:Props){
 
     <footer className="lp-foot"><span className="lp-foot-word"><Activity size={18}/>YAZZY</span><p>{t('footerNote')}</p><a href="#top">{t('backToTop')}</a></footer>
 
-    {dialog&&<dialog className="entry-dialog" ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={()=>setDialog(null)} aria-labelledby="entry-title">
-      <button className="close-entry" aria-label={t('close')} onClick={()=>setDialog(null)}>×</button>
-      <span className="overline">{t(dialog==='garage'?'signInOverline':'demoOverline')}</span>
-      <h2 id="entry-title">{t(dialog==='garage'?'signInTitle':'demoTitle')}</h2>
-      <p>{t(dialog==='garage'?'signInText':'demoText')}</p>
-      <form onSubmit={submit}>{dialog==='garage'&&<label>{t('email')}<input autoFocus name="email" type="email" autoComplete="username" required/></label>}
-      <label>{t(dialog==='garage'?'password':'accessPassword')}<input name="password" type="password" autoComplete="current-password" required/></label>
-      {error&&<p className="error" role="alert">{error}</p>}
-      <button disabled={busy} className="primary wide">{busy?t('opening'):t(dialog==='garage'?'signIn':'openFleet')}</button></form>
-      {dialog==='garage'&&config?.oidcEnabled&&<a className="text-button" href="/api/v1/auth/login">{t('orgSignIn')}</a>}
+    {dialog&&<dialog className="lp-dialog" ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={()=>setDialog(null)} onClick={e=>{if(e.target===e.currentTarget)setDialog(null);}} aria-labelledby="entry-title">
+      <div className="lp-dialog-body">
+        <button type="button" className="lp-dialog-close" aria-label={t('close')} onClick={()=>setDialog(null)}><X size={18}/></button>
+        <span className="lp-over">{t(dialog==='garage'?'signInOverline':'demoOverline')}</span>
+        <h2 id="entry-title">{t(dialog==='garage'?'signInTitle':'demoTitle')}</h2>
+        <p>{t(dialog==='garage'?'signInText':'demoText')}</p>
+        <form onSubmit={submit}>
+          {dialog==='garage'&&<label>{t('email')}<input autoFocus name="email" type="email" autoComplete="username" required/></label>}
+          <label>{t(dialog==='garage'?'password':'accessPassword')}<input autoFocus={dialog!=='garage'} name="password" type="password" autoComplete="current-password" required/></label>
+          {error&&<p className="lp-dialog-error" role="alert">{error}</p>}
+          <button disabled={busy} className="lp-dialog-go">{busy?t('opening'):t(dialog==='garage'?'signIn':'openFleet')}</button>
+        </form>
+        {dialog==='garage'&&config?.oidcEnabled&&<a className="lp-dialog-alt" href="/api/v1/auth/login">{t('orgSignIn')}</a>}
+      </div>
     </dialog>}
   </main>;
 }
