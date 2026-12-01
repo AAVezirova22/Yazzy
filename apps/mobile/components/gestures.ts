@@ -12,3 +12,9 @@ export function rubberband(overshoot:number,dimension:number,constant=0.55){
  'worklet';
  return (overshoot*dimension*constant)/(dimension+constant*Math.abs(overshoot));
 }
+
+/** A deliberate pull or a quick flick from the edge. Short touches and diagonal scrolls stay on the page. */
+export function completesBackSwipe(x:number,y:number,velocity:number,width:number){
+ 'worklet';
+ return x>Math.abs(y)*1.5&&(x>=Math.min(96,width*0.25)||(x>=32&&velocity>=550));
+}

@@ -1,5 +1,5 @@
 import {memo,useCallback,useMemo,useState} from 'react';
-import {ActivityIndicator,Modal,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c,F,radius,type,ui} from '../theme';
 import {Button,Chip,Empty,Icon,IconTile,ScreenHeader,Section,Segment,useAction} from '../kit';
@@ -13,6 +13,7 @@ import type {VinModel} from '../vinCar';
 import {battery12,MONITOR,since,type CarProfile} from '../car';
 import {CodeItem} from '../CodeItem';
 import {t,tp} from '../i18n';
+import {BackModal} from '../SwipeBack';
 
 type Props={vehicle:any;report:CarProfile|null;onOpenCar:()=>void;findings:any[]|null;service:any[]|null;workOrders:any[]|null;trips:any[]|null;obdKm:number|null;vinModel?:VinModel|null;view:'Health'|'Service';refreshing:boolean;busy:boolean;offline:string;padBottom:number;
  onView:(v:string)=>void;onRefresh:()=>void;onSaveService:(fields:ServiceFields,id?:string)=>Promise<void>;onDeleteService:(record:any)=>Promise<void>;onWorkOrder:(order:any,status:'COMPLETED'|'CANCELLED')=>Promise<void>};
@@ -164,10 +165,10 @@ export const HealthTab=memo(function HealthTab({vehicle,report,onOpenCar,finding
   </>}
 
   <ServiceForm open={!!form} record={form?.record} draft={form?.draft} guessKm={km?.km??null} onClose={()=>setForm(null)} onSave={fields=>onSaveService(fields,form?.record?.id)}/>
-  <Modal visible={!!opened} animationType="slide" onRequestClose={()=>setOpenId(null)}>
+  <BackModal visible={!!opened} animationType="slide" onRequestClose={()=>setOpenId(null)}>
    {opened?<ServiceDetail record={opened} vehicleName={vehicle?.name} vinModel={vinModel} km={km} due={dueFor.get(opened.id)||null} onClose={()=>setOpenId(null)}
     onEdit={r=>{setOpenId(null);setForm({record:r});}} onDelete={onDeleteService}/>:null}
-  </Modal>
+  </BackModal>
  </ScrollView>;
 });
 

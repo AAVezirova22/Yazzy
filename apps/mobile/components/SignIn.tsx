@@ -9,6 +9,7 @@ import {CarImage} from './CarImage';
 import {LightSurface} from './LightSurface';
 import {server} from './server';
 import {t} from './i18n';
+import {iosSwipeBack,SwipeBack} from './SwipeBack';
 
 WebBrowser.maybeCompleteAuthSession();
 const issuer=(process.env.EXPO_PUBLIC_OIDC_ISSUER||'').trim();
@@ -26,7 +27,9 @@ export function SignIn({api,onConnected}:{api:string;onConnected:()=>void}){
   if(register)await server.register(email.trim(),password,name.trim(),address);else await server.login(email.trim(),password,address);
   onConnected();
  });
- return <ScrollView style={{flex:1,backgroundColor:c.bg}} contentContainerStyle={{paddingBottom:insets.bottom+30}} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+ const back=!busy&&(editing||view!=='login')?()=>{if(editing)setEditing(false);else setView('login');}:undefined;
+ return <SwipeBack onBack={back}>
+ <ScrollView style={{flex:1,backgroundColor:c.bg}} contentContainerStyle={{paddingBottom:insets.bottom+30}} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
   <View style={[s.top,{paddingTop:insets.top+18}]}>
    <LightSurface/>
    <Text style={s.wordmark}>yazzy</Text>
@@ -36,7 +39,7 @@ export function SignIn({api,onConnected}:{api:string;onConnected:()=>void}){
   <View style={{alignItems:'center',marginTop:-(carWidth*0.4)+40}} pointerEvents="none"><CarImage width={carWidth}/></View>
   <View style={{paddingHorizontal:16}}>
    <View style={ui.card}>
-    {view==='invite'?<Button kind="light" title={t('Back')} icon="arrow-back" onPress={()=>setView('login')}/>
+    {view==='invite'?<Button kind="light" title={t('Back')} icon={iosSwipeBack?undefined:'arrow-back'} onPress={()=>setView('login')}/>
      :<Segment items={[['login',t('Sign in')],['register',t('Create account')]]} value={view} onChange={setView}/>}
     {legacy&&register?<Text style={[ui.caption,{marginTop:12}]}>{t('Your garage on this phone moves into the new account.')}</Text>:null}
     <View style={{height:14}}/>
@@ -59,7 +62,8 @@ export function SignIn({api,onConnected}:{api:string;onConnected:()=>void}){
     <Text style={ui.caption}>{t('Server')}: {address.replace(/^https?:\/\//,'')} · <Text style={{color:c.blue}}>{t('Change')}</Text></Text>
    </Pressable>}
   </View>
- </ScrollView>;
+ </ScrollView>
+ </SwipeBack>;
 }
 
 export function InvitationForm({address,email:accountEmail,onJoined,beforeJoin}:{address?:string;email?:string;onJoined:()=>void;beforeJoin?:()=>Promise<void>}){

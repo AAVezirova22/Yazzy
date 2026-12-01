@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {Alert,AppState,BackHandler,Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ScreenContainer} from 'react-native-screens';
 import {StatusBar} from 'expo-status-bar';
@@ -8,6 +8,7 @@ import {TripDetail} from '../components/TripDetail';
 import {c,ui,F,mono} from '../components/theme';
 import {Button,Icon,ListRow,Segment,useAction} from '../components/kit';
 import {Sheet} from '../components/Sheet';
+import {BackModal,iosSwipeBack,SwipeBack} from '../components/SwipeBack';
 import {NavBar,NAV_HEIGHT,TabPane,TABS,type TabKey} from '../components/Tabs';
 import {SignIn} from '../components/SignIn';
 import {canUnlock,Lock,Welcome} from '../components/AccountGate';
@@ -55,6 +56,7 @@ export default function App(){
  const vehiclesRef=useRef<any[]>([]),reports=useRef<Record<string,CarProfile>>({}),pushed=useRef<Record<string,{key:string;at:number}>>({}),savedAt=useRef<Record<string,number>>({});
  const selectedRef=useRef(''),carRef=useRef<Car|null>(null),fresh=useRef<Record<string,number>>({}),inflight=useRef<{id:string;done:Promise<void>}|null>(null);
  const businessAfterGarage=useRef(false);
+ const backHistory=useRef<string[]>([]);
  selectedRef.current=selected;vehiclesRef.current=vehicles;
 
  /** Shows the last-known garage from the phone at once; the effects below then refresh it from the server. */
@@ -75,7 +77,7 @@ export default function App(){
  },[boot]);
  // The saved language is read with the saved connection, before the first screen, so it never flashes the default.
  useEffect(()=>{void launch();},[]);
- const disconnected=useCallback(()=>{setMode(null);setLocked(false);setBusinessOpen(false);setGarageOpen(false);setFuelOpen(false);setAccess(null);setTab('Home');setVisited(['Home']);setVehicles([]);setSelected('');selectedRef.current='';setCar(null);carRef.current=null;},[]);
+ const disconnected=useCallback(()=>{backHistory.current=[];setMode(null);setLocked(false);setBusinessOpen(false);setGarageOpen(false);setFuelOpen(false);setAccess(null);setTab('Home');setVisited(['Home']);setVehicles([]);setSelected('');selectedRef.current='';setCar(null);carRef.current=null;},[]);
  useEffect(()=>{server.onExpired(disconnected);return()=>server.onExpired(null);},[disconnected]);
  const openBusiness=useCallback(()=>setBusinessOpen(true),[]),openLook=useCallback(()=>setLookOpen(true),[]);
  const openFuel=useCallback(()=>setFuelOpen(true),[]),closeFuel=useCallback(()=>setFuelOpen(false),[]);
@@ -88,6 +90,7 @@ export default function App(){
   if(available&&(await Recorder.snapshot()).recording)await Recorder.stop();
  },[]);
  const workspaceChanged=useCallback(()=>{
+  backHistory.current=[];
   setBusinessOpen(false);setTab('Home');setVisited(['Home']);setTripView(null);setCarOpen(false);setLookOpen(false);setFuelOpen(false);setReport(null);setWeather([]);
   reports.current={};pushed.current={};savedAt.current={};
   void boot();
@@ -208,13 +211,23 @@ export default function App(){
   return()=>{stopped=true;clearTimeout(timer);sub.remove();};
  },[]);
 
- const go=useCallback((view:string)=>{
+ const go=useCallback((view:string,remember=true)=>{
+  if(iosSwipeBack){
+   const current=tab==='Health'?healthView:tab==='Drive'?driveView:tab,target=view==='Drive'?driveView:view;
+   if(target==='Home')backHistory.current=[];
+   else if(remember&&current!==target)backHistory.current.push(current);
+  }
   const next:TabKey=view==='Health'||view==='Service'?'Health':view==='Record'||view==='Connect'?'Drive':view as TabKey;
   if(view==='Health'||view==='Service')setHealthView(view);
   if(view==='Record'||view==='Connect')setDriveView(view);
   setTab(next);setVisited(v=>v.includes(next)?v:[...v,next]);
   if(next==='Home'||next==='Trips'||next==='Health')void refresh(false);
- },[refresh]);
+ },[refresh,tab,healthView,driveView]);
+ const goBack=useCallback(()=>go(backHistory.current.pop()||'Home',false),[go]);
+ const openTab=useCallback((next:TabKey)=>{
+  if(iosSwipeBack)backHistory.current=next==='Home'?[]:['Home'];
+  go(next,false);
+ },[go]);
  /** A task the advisor prepared was confirmed: bring the car's data up to date so it is listed in Health › Service. */
  const taskCreated=useCallback(()=>{void refresh(true);},[refresh]);
  const showService=useCallback(()=>go('Service'),[go]);
@@ -391,10 +404,12 @@ export default function App(){
 
  return <View key={lang} style={s.screen}>
   <StatusBar style="dark"/>
-  <ScreenContainer key={session} style={{flex:1}} hasTwoStates>
-   {TABS.filter(x=>visited.includes(x.key)).map(x=><TabPane key={x.key} active={tab===x.key}>{page(x.key)}</TabPane>)}
-  </ScreenContainer>
-  <NavBar active={tab} onChange={go} bottom={navBottom} recording={snapshot.recording?(snapshot.connected?'live':'armed'):null}/>
+  <SwipeBack onBack={tab==='Home'?undefined:goBack}>
+   <ScreenContainer key={session} style={{flex:1}} hasTwoStates>
+    {TABS.filter(x=>visited.includes(x.key)).map(x=><TabPane key={x.key} active={tab===x.key}>{page(x.key)}</TabPane>)}
+   </ScreenContainer>
+   <NavBar active={tab} onChange={openTab} bottom={navBottom} recording={snapshot.recording?(snapshot.connected?'live':'armed'):null}/>
+  </SwipeBack>
 
   <Sheet open={garageOpen} onClose={closeGarage} onHidden={garageHidden} title={t('Your vehicles')}>
    <ScrollView style={{maxHeight:300}}>
@@ -435,13 +450,13 @@ export default function App(){
    :<Text style={ui.caption}>{t('Loading models…')}</Text>}
   </Sheet>
 
-  <Modal visible={carOpen} animationType="slide" onRequestClose={()=>setCarOpen(false)}>
+  <BackModal visible={carOpen} animationType="slide" onRequestClose={()=>setCarOpen(false)}>
    {carOpen?<CarReport vehicle={vehicle} report={report} live={snapshot.connected&&recorderVehicle===selected} car={car} onClose={()=>setCarOpen(false)} onSetKind={setKind} onPickYear={pickYear} onEnterVin={enterVin} onPickModel={pickModel}/>:null}
-  </Modal>
+  </BackModal>
 
-  <Modal visible={businessOpen} animationType="slide" onRequestClose={()=>setBusinessOpen(false)}>
+  <BackModal visible={businessOpen} animationType="slide" onRequestClose={()=>setBusinessOpen(false)} onSwipeBack={null}>
    {businessOpen?<BusinessDashboard onClose={()=>setBusinessOpen(false)} beforeWorkspaceChange={beforeWorkspaceChange} onWorkspaceChanged={workspaceChanged} role={access?.role}/>:null}
-  </Modal>
+  </BackModal>
 
   <CarLook open={lookOpen} vinModel={report?.vinModel} onClose={()=>setLookOpen(false)}/>
 
@@ -450,9 +465,9 @@ export default function App(){
 
   <Welcome open={welcome&&!locked} name={server.account?.name} onClose={closeWelcome} onConnect={()=>{closeWelcome();go('Connect');}}/>
 
-  <Modal visible={!!tripView} animationType="slide" onRequestClose={()=>setTripView(null)}>
+  <BackModal visible={!!tripView} animationType="slide" onRequestClose={()=>setTripView(null)}>
    {tripView?<TripDetail trip={tripView} vehicleId={selected} vehicleName={vehicle?.name} vinModel={report?.vinModel} call={server.call} onClose={()=>setTripView(null)}/>:null}
-  </Modal>
+  </BackModal>
  </View>;
 }
 

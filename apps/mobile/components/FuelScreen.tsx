@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {ActivityIndicator,Modal,Pressable,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,Pressable,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {FuelPurchaseForm} from './FuelPurchaseForm';
@@ -9,6 +9,7 @@ import {LightSurface} from './LightSurface';
 import {locale,t} from './i18n';
 import {kmText,money} from './service';
 import {readCache,server,writeCache} from './server';
+import {BackModal,iosSwipeBack} from './SwipeBack';
 import {c,F,radius,type,ui} from './theme';
 
 type Props={open:boolean;vehicleId:string;vehicleName:string;odometerKm?:number|null;canAdd:boolean;onClose:()=>void};
@@ -84,18 +85,19 @@ export function FuelScreen({open,vehicleId,vehicleName,odometerKm,canAdd,onClose
   setSavingNotice(true);setAdding(false);reload();
  }
 
- return <Modal visible={open} animationType="slide" onRequestClose={back}>
+ return <BackModal visible={open} animationType="slide" onRequestClose={back} swipeEnabled={!saving}>
   <StatusBar style="dark"/>
   {open&&adding?<FuelPurchaseForm vehicleName={vehicleName} odometerKm={odometerKm} currency={purchases?.[0]?.currency??'EUR'}
    pending={pending??null} onBack={back} onSave={save} busy={saving} onSavingChange={setSaving}/>:
    <ScrollView style={s.page} contentContainerStyle={{padding:16,paddingTop:insets.top+10,paddingBottom:insets.bottom+32}}
     refreshControl={<RefreshControl refreshing={pulling} onRefresh={()=>{setPulling(true);reload();}} tintColor={c.blue} colors={[c.blue]}/> }>
     <View style={s.header}>
-     <RoundButton icon="arrow-back" label={t('Back to Home')} onPress={back}/>
+     {!iosSwipeBack?<RoundButton icon="arrow-back" label={t('Back to Home')} onPress={back}/>:null}
      <View style={s.heading}>
       <Text style={type.overline} numberOfLines={1}>{vehicleName}</Text>
       <Text style={type.h1} accessibilityRole="header">{t('Fuel')}</Text>
      </View>
+     {iosSwipeBack?<Button kind="light" title={t('Back')} onPress={back} style={s.backAction}/>:null}
     </View>
     {canAdd?<Button title={t(pending?'Resume fuel purchase':'Add fuel purchase')} icon="add" disabled={pending===undefined} style={s.add}
      onPress={()=>{setSavingNotice(false);setAdding(true);}}/>:null}
@@ -114,7 +116,7 @@ export function FuelScreen({open,vehicleId,vehicleName,odometerKm,canAdd,onClose
     </>:historyBusy?<ActivityIndicator accessibilityLabel={t('Loading fuel purchases')} color={c.blue} style={s.loading}/>:
      !purchaseError?<Notice icon="receipt-outline">{t('No fuel purchases yet.')}</Notice>:null}
    </ScrollView>}
- </Modal>;
+ </BackModal>;
 }
 
 function FuelTrends({data,selectedPoint,onSelect}:{data:Trends;selectedPoint:number|null;onSelect:(point:number)=>void}){
@@ -180,7 +182,7 @@ function PurchaseRow({purchase,first}:{purchase:FuelPurchase;first:boolean}){
 
 const s=StyleSheet.create({
  page:{flex:1,backgroundColor:c.bg},header:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:16},
- heading:{flex:1,minWidth:0,gap:2},add:{marginBottom:16},notice:{marginBottom:12},
+ heading:{flex:1,minWidth:0,gap:2},backAction:{marginVertical:0,paddingHorizontal:14},add:{marginBottom:16},notice:{marginBottom:12},
  period:{marginBottom:12},loading:{paddingVertical:16},hero:{overflow:'hidden'},efficiency:{gap:7,marginTop:5,alignItems:'baseline'},metrics:{marginTop:12},
  chart:{flexDirection:'row',gap:6,marginTop:14,alignItems:'flex-end'},column:{flex:1,alignItems:'stretch',minWidth:0,gap:5},
  barSpace:{height:80,justifyContent:'flex-end'},bar:{borderRadius:radius.sm,width:'100%'},

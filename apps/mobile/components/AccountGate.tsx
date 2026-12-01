@@ -1,11 +1,12 @@
 import {useCallback,useEffect,useState} from 'react';
-import {Modal,StyleSheet,Text,View} from 'react-native';
+import {StyleSheet,Text,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {c,F,radius,ui} from './theme';
 import {Button,Icon} from './kit';
 import {LightSurface} from './LightSurface';
 import {t} from './i18n';
+import {BackModal} from './SwipeBack';
 
 /** Whether this phone can confirm its owner with a fingerprint, face or the screen lock. */
 export async function canUnlock(){
@@ -47,7 +48,7 @@ export function Welcome({open,name,onConnect,onClose}:{open:boolean;name?:string
   ['key-outline',t('Turn the car on (ignition or engine).')],
   ['bluetooth',t('Open Drive › Adapter, scan and tap your adapter to connect.')],
  ];
- return <Modal visible={open} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+ return <BackModal visible={open} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose} swipeMotion={false}>
   <View style={s.backdrop}>
    <View style={s.card}>
     <View style={s.badge}><Icon name="car-sport" size={34} color={c.blue}/></View>
@@ -66,7 +67,7 @@ export function Welcome({open,name,onConnect,onClose}:{open:boolean;name?:string
     <Button kind="light" title={t('Later')} onPress={onClose}/>
    </View>
   </View>
- </Modal>;
+ </BackModal>;
 }
 
 const s=StyleSheet.create({

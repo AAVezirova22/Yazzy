@@ -1,5 +1,5 @@
 import {memo,useEffect,useState} from 'react';
-import {Alert,Keyboard,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,Keyboard,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import DateTimePicker,{DateTimePickerAndroid} from '@react-native-community/datetimepicker';
@@ -13,6 +13,7 @@ import {ago,day} from './format';
 import {dueText,intervalOf,kmText,money,typedNumber,type Due} from './service';
 import {localizeService} from './serviceTerms';
 import {locale,t} from './i18n';
+import {BackModal,iosSwipeBack} from './SwipeBack';
 
 export type Km={km:number;estimated:boolean}|null;
 const longDate=(at:number)=>new Date(at*1000).toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short',year:'numeric'});
@@ -45,7 +46,7 @@ export function ServiceDetail({record:r,vehicleName,vinModel,km,due,onClose,onEd
   <ScrollView contentContainerStyle={{padding:16,paddingTop:insets.top+10,paddingBottom:130+insets.bottom}}>
    <View style={[ui.row,{marginBottom:14}]}>
     <PressableScale accessibilityRole="button" accessibilityLabel={t('Back to service')} onPress={onClose} style={s.back}>
-     <Icon name="arrow-back" size={18} color={c.ink}/><Text style={s.backText}>{t('Service')}</Text>
+     {!iosSwipeBack?<Icon name="arrow-back" size={18} color={c.ink}/>:null}<Text style={s.backText}>{t('Service')}</Text>
     </PressableScale>
    </View>
 
@@ -137,7 +138,7 @@ export function ServiceForm({open,record,draft,guessKm,onClose,onSave}:{open:boo
   await onSave({description:what.trim(),observedAt:Math.floor(at.getTime()/1000),odometerKm:odometer,actualCost:cost,currency:record?.currency||'EUR',notes:notes.trim()||null,nextDueKm:gap&&odometer!=null?Math.round(odometer+gap):null});
   onClose();
  });
- return <Modal visible={open} animationType="slide" onRequestClose={onClose}>
+ return <BackModal visible={open} animationType="slide" onRequestClose={onClose} swipeEnabled={!busy}>
   <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={[s.page,{paddingBottom:keyboard}]}>
    <StatusBar style="dark"/>
    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{padding:16,paddingTop:insets.top+10,paddingBottom:keyboard?24:120+insets.bottom}}>
@@ -188,7 +189,7 @@ export function ServiceForm({open,record,draft,guessKm,onClose,onSave}:{open:boo
     <Button title={busy?t('Saving…'):t('Save')} icon="checkmark" disabled={busy||!valid} onPress={save} style={{flex:1,marginVertical:0}}/>
    </View>
   </KeyboardAvoidingView>
- </Modal>;
+ </BackModal>;
 }
 
 const s=StyleSheet.create({

@@ -1,8 +1,8 @@
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {Modal,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
+import {Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import Constants from 'expo-constants';
 import Animated,{cancelAnimation,useAnimatedStyle,useSharedValue,withSpring} from 'react-native-reanimated';
-import {Gesture,GestureDetector,GestureHandlerRootView} from 'react-native-gesture-handler';
+import {Gesture,GestureDetector} from 'react-native-gesture-handler';
 import {scheduleOnRN} from 'react-native-worklets';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import MapView,{Marker,type LatLng,type Region} from 'react-native-maps';
@@ -11,6 +11,7 @@ import {Icon,RoundButton} from './kit';
 import {haptic,PressableScale,SPRING} from './motion';
 import {project,rubberband} from './gestures';
 import {t} from './i18n';
+import {BackModal} from './SwipeBack';
 
 // Android maps need a Google Maps key baked in at build time (see app.config.js); iOS uses Apple Maps.
 export const nativeMaps=Platform.OS==='ios'||(Platform.OS==='android'&&Constants.expoConfig?.extra?.googleMapsKey===true);
@@ -51,8 +52,9 @@ export function MapPreview({region,height=180,onPress,onReady,fallback,children,
 export function FullMap({visible,onClose,region,title,showsUser,onUser,onReady,peek,more,children}:{visible:boolean;onClose:()=>void;region:Region;title:string;showsUser?:boolean;onUser?:(p:LatLng)=>void;onReady?:(map:MapView)=>void;peek?:ReactNode;more?:ReactNode;children?:ReactNode}){
  const insets=useSafeAreaInsets(),[ready,setReady]=useState(false),[peekHeight,setPeekHeight]=useState(0),map=useRef<MapView|null>(null);
  useEffect(()=>{if(!visible)setReady(false);},[visible]);
- return <Modal visible={visible} animationType="fade" statusBarTranslucent navigationBarTranslucent onShow={()=>setTimeout(()=>setReady(true),60)} onRequestClose={onClose}>
-  <GestureHandlerRootView style={s.full}>
+ return <BackModal visible={visible} animationType="fade" statusBarTranslucent navigationBarTranslucent onShow={()=>setTimeout(()=>setReady(true),60)}
+  onRequestClose={onClose} swipeMotion={false}>
+  <View style={s.full}>
    {ready&&nativeMaps?<MapView ref={r=>{map.current=r;}} style={StyleSheet.absoluteFill} initialRegion={region} showsUserLocation={showsUser} showsMyLocationButton={false} toolbarEnabled={false} showsCompass={false}
     mapPadding={{top:insets.top+60,right:0,left:0,bottom:peekHeight}}
     onMapReady={()=>{if(map.current)onReady?.(map.current);}}
@@ -63,8 +65,8 @@ export function FullMap({visible,onClose,region,title,showsUser,onUser,onReady,p
     <RoundButton icon="scan-outline" label={t('Show everything')} onPress={()=>map.current?.animateToRegion(region,300)}/>
    </View>
    {peek?<MapSheet peek={peek} more={more} bottom={insets.bottom} onPeek={setPeekHeight}/>:null}
-  </GestureHandlerRootView>
- </Modal>;
+  </View>
+ </BackModal>;
 }
 
 /** The draggable sheet: two rest points, the peek and fully open. */

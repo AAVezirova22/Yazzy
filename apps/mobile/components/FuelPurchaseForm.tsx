@@ -6,6 +6,7 @@ import {purchaseKey,purchaseNumber,purchaseTime,type FuelPurchaseInput} from './
 import {Button,Icon,Notice,RoundButton,ScreenHeader,Segment} from './kit';
 import {locale,t} from './i18n';
 import {kmText} from './service';
+import {iosSwipeBack} from './SwipeBack';
 import {c,F,ui} from './theme';
 
 type Props={vehicleName:string;odometerKm?:number|null;currency:string;pending:FuelPurchaseInput|null;onBack:()=>void;
@@ -47,8 +48,9 @@ export function FuelPurchaseForm({vehicleName,odometerKm,currency,pending,onBack
 
  return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={[s.page,{paddingBottom:keyboard}]}>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingTop:insets.top+10,paddingBottom:24}}>
-   <View style={s.back}><RoundButton icon="arrow-back" label={t('Back to fuel')} onPress={()=>{if(!busy)onBack();}}/></View>
-   <ScreenHeader title={t('Add fuel purchase')} subtitle={vehicleName}/>
+   {!iosSwipeBack?<View style={s.back}><RoundButton icon="arrow-back" label={t('Back to fuel')} onPress={onBack}/></View>:null}
+   <ScreenHeader title={t('Add fuel purchase')} subtitle={vehicleName}
+    right={iosSwipeBack?<Button kind="light" title={t('Back')} disabled={busy} onPress={onBack} style={s.backAction}/>:undefined}/>
    {error?<View accessibilityLiveRegion="polite" style={s.notice}><Notice tone="error">{error}</Notice></View>:null}
    {pending&&!busy?<View style={s.notice}><Notice icon="refresh-outline">{t('This purchase is awaiting confirmation. Retry to save it without creating a duplicate.')}</Notice></View>:null}
    <View style={ui.card}>
@@ -99,7 +101,7 @@ function NumberField({label,value,onChange,disabled,invalid,error}:{label:string
 }
 
 const s=StyleSheet.create({
- page:{flex:1,backgroundColor:c.bg},back:{alignSelf:'flex-start',marginBottom:14},notice:{marginBottom:12},
+ page:{flex:1,backgroundColor:c.bg},back:{alignSelf:'flex-start',marginBottom:14},backAction:{marginVertical:0,paddingHorizontal:14},notice:{marginBottom:12},
  label:{fontFamily:F[700],fontSize:13,color:c.ink2,marginBottom:6},bad:{borderColor:c.red},error:{...ui.caption,color:c.red,marginBottom:10},
  dateButton:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},dateText:{fontFamily:F[600],fontSize:15,color:c.ink},
  link:{fontFamily:F[700],fontSize:13,color:c.blue},suggestion:{alignSelf:'flex-start',paddingVertical:8,marginTop:-6,marginBottom:10},

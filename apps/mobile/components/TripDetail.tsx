@@ -13,6 +13,7 @@ import {LightSurface} from './LightSurface';
 import {CarImage} from './CarImage';
 import type {VinModel} from './vinCar';
 import {locale,t} from './i18n';
+import {iosSwipeBack} from './SwipeBack';
 
 // Android maps need a Google Maps key baked in at build time (see app.config.js); iOS uses Apple Maps.
 export {nativeMaps};
@@ -87,7 +88,7 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
   <ScrollView contentContainerStyle={{padding:16,paddingTop:insets.top+10,paddingBottom:120+insets.bottom}}>
    <View style={[ui.row,{marginBottom:14}]}>
     <PressableScale accessibilityRole="button" accessibilityLabel={t('Back to trips')} onPress={onClose} style={s.back}>
-     <Icon name="arrow-back" size={18} color={c.ink}/><Text style={s.backText}>{t('Trips')}</Text>
+     {!iosSwipeBack?<Icon name="arrow-back" size={18} color={c.ink}/>:null}<Text style={s.backText}>{t('Trips')}</Text>
     </PressableScale>
    </View>
 

@@ -14,6 +14,7 @@ import {carLine,fmt,latest} from './format';
 import type {Car} from './tabs/types';
 import {CodeItem} from './CodeItem';
 import {t,tp} from './i18n';
+import {iosSwipeBack} from './SwipeBack';
 
 type Props={vehicle:any;report:CarProfile|null;live:boolean;car:Car|null;onClose:()=>void;onSetKind:(k:Kind|null)=>void;onPickYear:()=>void;onEnterVin:()=>void;onPickModel:()=>void};
 const DIESEL_MONITORS=['PM_FILTER','NOX_SCR','EGR','BOOST_PRESSURE','EXHAUST_SENSOR','NMHC_CATALYST'];
@@ -37,7 +38,7 @@ export function CarReport({vehicle,report,live,car,onClose,onSetKind,onPickYear,
    <View style={[s_.hero,{paddingTop:insets.top+10}]}>
     <LightSurface/>
     <PressableScale accessibilityRole="button" accessibilityLabel={t('Back')} onPress={onClose} style={s_.back}>
-     <Icon name="arrow-back" size={18} color={c.ink}/><Text style={s_.backText}>{t('Car report')}</Text>
+     {!iosSwipeBack?<Icon name="arrow-back" size={18} color={c.ink}/>:null}<Text style={s_.backText}>{t('Car report')}</Text>
     </PressableScale>
     <Text style={s_.name} numberOfLines={2}>{vehicle?.name||t('Your car')}</Text>
     <Text style={s_.sub} numberOfLines={1}>{vehicle?[carLine(vehicle),maker&&!vehicle.make?maker:null].filter(Boolean).join(' · '):''}</Text>

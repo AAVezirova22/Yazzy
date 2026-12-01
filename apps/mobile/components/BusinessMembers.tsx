@@ -6,6 +6,7 @@ import {Button,Icon,ListRow,Notice,Section,Segment,useAction} from './kit';
 import {locale,t} from './i18n';
 import {businessErrors,server} from './server';
 import {c,ui} from './theme';
+import {iosSwipeBack,useSwipeBackAction} from './SwipeBack';
 
 type Models=components['schemas'];
 type Role=Models['InviteInput']['role'];
@@ -24,6 +25,7 @@ export function BusinessMembers(){
  const [tab,setTab]=useState('members'),[member,setMember]=useState<Member|null>(null),[device,setDevice]=useState<Device|null>(null);
  const [email,setEmail]=useState(''),[role,setRole]=useState<Role>('DRIVER'),[created,setCreated]=useState<CreatedInvitation|null>(null),[copied,setCopied]=useState(false);
  const [busy,run]=useAction();
+ useSwipeBackAction(member||device?()=>{if(!busy){setMember(null);setDevice(null);}}:undefined);
  const action=(fn:()=>Promise<unknown>)=>run(async()=>{try{await fn();}catch(e){throw new Error(errorMessage(e as Error));}});
  const load=useCallback(async()=>{
   try{
@@ -113,7 +115,7 @@ function MemberEditor({member,vehicles,canInvite,busy,onBack,onSave,onRemove}:{m
  onBack:()=>void;onSave:(role:Role,ids:string[])=>void;onRemove:()=>void}){
  const [role,setRole]=useState(member.role as Role),[selected,setSelected]=useState(member.vehicleIds.filter(id=>vehicles.some(v=>v.id===id)));
  return <View style={s.stack}>
-  <Button kind="light" title={t('Back to members')} icon="arrow-back" disabled={busy} onPress={onBack}/>
+  <Button kind="light" title={t('Back to members')} icon={iosSwipeBack?undefined:'arrow-back'} disabled={busy} onPress={onBack}/>
   <View style={[ui.card,s.stack]}>
    <Text style={ui.title}>{member.name||member.email}</Text>
    {member.name&&member.email?<Text style={ui.caption}>{member.email}</Text>:null}
@@ -133,7 +135,7 @@ function MemberEditor({member,vehicles,canInvite,busy,onBack,onSave,onRemove}:{m
 function DeviceEditor({device,vehicles,busy,onBack,onSave}:{device:Device;vehicles:Vehicle[];busy:boolean;onBack:()=>void;onSave:(id:string|null)=>void}){
  const [selected,setSelected]=useState(device.vehicleId);
  return <View style={s.stack}>
-  <Button kind="light" title={t('Back to devices')} icon="arrow-back" disabled={busy} onPress={onBack}/>
+  <Button kind="light" title={t('Back to devices')} icon={iosSwipeBack?undefined:'arrow-back'} disabled={busy} onPress={onBack}/>
   <View style={[ui.card,s.stack]}>
    <Text style={ui.title}>{device.name}</Text>
    <Text style={ui.body}>{t('Stop and upload recordings on the recorder phone before moving the device. When you start again, select its new vehicle in Yazzy.')}</Text>

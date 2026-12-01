@@ -10,6 +10,7 @@ import {FullMap,MapPreview,Pin,regionFor} from './maps';
 import {server} from './server';
 import {BusinessMembers,roleName} from './BusinessMembers';
 import {InvitationForm} from './SignIn';
+import {iosSwipeBack,SwipeBack,useSwipeBackAction} from './SwipeBack';
 import {fmt} from './format';
 import {since} from './car';
 import {locale,t,tp} from './i18n';
@@ -27,6 +28,7 @@ export function BusinessDashboard({onClose,onWorkspaceChanged,beforeWorkspaceCha
  beforeWorkspaceChange:()=>Promise<void>;role?:string}){
  const insets=useSafeAreaInsets(),[board,setBoard]=useState<Board|null>(null),[error,setError]=useState(''),[pulling,setPulling]=useState(false),[mapOpen,setMapOpen]=useState(false);
  const [view,setView]=useState<'dashboard'|'team'|'workspaces'>('dashboard');
+ const back=()=>{if(view==='dashboard')onClose();else setView('dashboard');};
  const canManage=role==='OWNER'||role==='FLEET_OWNER'||role==='FLEET_MANAGER';
  const load=useCallback(async()=>{
   try{setBoard(await server.call('/business/dashboard'));setError('');}catch(e){setError((e as Error).message);}
@@ -37,13 +39,14 @@ export function BusinessDashboard({onClose,onWorkspaceChanged,beforeWorkspaceCha
  const region=placed.length?regionFor(placed.map(x=>x.position!),0.02):null;
  const markers=placed.map(x=><Pin key={x.id} coordinate={x.position!} icon={x.live?'navigate':'car-sport'} color={x.live?c.green:c.blue}
   title={x.name} description={x.live?t('Driving now')+(x.speedKmh!=null?' · '+t('{n} km/h',{n:x.speedKmh}):''):x.position?.at?t('Seen {when}',{when:since(x.position.at)}):undefined}/>);
- return <View style={s.page}>
+ return <SwipeBack onBack={back}>
+ <View style={s.page}>
   <StatusBar style="dark"/>
   <ScrollView key={view} contentContainerStyle={{padding:16,paddingTop:insets.top+8,paddingBottom:insets.bottom+40}}
    keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
    refreshControl={view==='dashboard'?<RefreshControl refreshing={pulling} onRefresh={()=>{setPulling(true);void load().finally(()=>setPulling(false));}}/>:undefined}>
-   <PressableScale accessibilityRole="button" accessibilityLabel={t('Back')} onPress={view==='dashboard'?onClose:()=>setView('dashboard')} style={s.back}>
-    <Icon name="arrow-back" size={18} color={c.ink}/><Text style={s.backText}>{t(view==='team'?'Members & devices':view==='workspaces'?'Workspaces':'Business dashboard')}</Text>
+   <PressableScale accessibilityRole="button" accessibilityLabel={t('Back')} onPress={back} style={s.back}>
+    {!iosSwipeBack?<Icon name="arrow-back" size={18} color={c.ink}/>:null}<Text style={s.backText}>{t(view==='team'?'Members & devices':view==='workspaces'?'Workspaces':'Business dashboard')}</Text>
    </PressableScale>
    {view==='team'?<BusinessMembers/>:view==='workspaces'?<Workspaces onChanged={onWorkspaceChanged} beforeChange={beforeWorkspaceChange}/>:<>
    {canManage?<View style={{marginBottom:10}}><ListRow icon="people-outline" title={t('Members & devices')}
@@ -88,18 +91,21 @@ export function BusinessDashboard({onClose,onWorkspaceChanged,beforeWorkspaceCha
    </>}
   </ScrollView>
   {region?<FullMap visible={mapOpen} onClose={()=>setMapOpen(false)} region={region} title={t('Business cars')}>{markers}</FullMap>:null}
- </View>;
+ </View>
+ </SwipeBack>;
 }
 
 function Workspaces({onChanged,beforeChange}:{onChanged:()=>void;beforeChange:()=>Promise<void>}){
  const [workspaces,setWorkspaces]=useState<Workspace[]|null>(null),[error,setError]=useState(''),[joining,setJoining]=useState(false);
  const [busy,run]=useAction();
+ const back=()=>setJoining(false);
+ useSwipeBackAction(joining?back:undefined);
  const load=useCallback(async()=>{
   try{setWorkspaces(await server.call('/auth/workspaces'));setError('');}catch(e){setError((e as Error).message);}
  },[]);
  useEffect(()=>{void load();},[load]);
  if(joining)return <View style={{gap:10}}>
-  <Button kind="light" title={t('Back to workspaces')} icon="arrow-back" onPress={()=>setJoining(false)}/>
+  <Button kind="light" title={t('Back to workspaces')} icon={iosSwipeBack?undefined:'arrow-back'} onPress={back}/>
   <View style={ui.card}><InvitationForm email={server.account?.email} onJoined={onChanged} beforeJoin={beforeChange}/></View>
  </View>;
  return <View style={{gap:10}}>

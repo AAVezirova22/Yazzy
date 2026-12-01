@@ -1,13 +1,14 @@
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
-import {Dimensions,Keyboard,KeyboardAvoidingView,Modal,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
+import {Dimensions,Keyboard,KeyboardAvoidingView,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import Animated,{cancelAnimation,Extrapolation,interpolate,useAnimatedStyle,useSharedValue,withSpring,withTiming} from 'react-native-reanimated';
-import {Gesture,GestureDetector,GestureHandlerRootView} from 'react-native-gesture-handler';
+import {Gesture,GestureDetector} from 'react-native-gesture-handler';
 import {scheduleOnRN} from 'react-native-worklets';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c,F,radius} from './theme';
 import {RoundButton} from './kit';
 import {EASE_OUT,haptic,SPRING} from './motion';
 import {project,rubberband} from './gestures';
+import {BackModal} from './SwipeBack';
 import {t} from './i18n';
 
 const OFF=900;
@@ -48,8 +49,8 @@ export function Sheet({open,onClose,onHidden,title,children}:{open:boolean;onClo
  const backdrop=useAnimatedStyle(()=>({opacity:interpolate(y.get(),[0,height||OFF],[1,0],Extrapolation.CLAMP)}));
  useEffect(()=>{if(!mounted&&Platform.OS!=='ios')onHidden?.();},[mounted,onHidden]);
  if(!mounted&&Platform.OS!=='ios')return null;
- return <Modal visible={mounted} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose} onDismiss={onHidden}>
-  <GestureHandlerRootView style={{flex:1}}>
+ return <BackModal visible={mounted} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose} onDismiss={onHidden}
+  swipeEnabled={open} swipeMotion={false}>
    <Animated.View style={[StyleSheet.absoluteFill,s.backdrop,backdrop]}>
     <Pressable accessibilityLabel={t('Close')} style={{flex:1}} onPress={onClose}/>
    </Animated.View>
@@ -64,8 +65,7 @@ export function Sheet({open,onClose,onHidden,title,children}:{open:boolean;onClo
      {children}
     </Animated.View>
    </KeyboardAvoidingView>
-  </GestureHandlerRootView>
- </Modal>;
+ </BackModal>;
 }
 
 const s=StyleSheet.create({
