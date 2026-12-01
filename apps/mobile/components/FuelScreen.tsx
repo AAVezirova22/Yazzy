@@ -4,7 +4,7 @@ import {StatusBar} from 'expo-status-bar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {FuelPurchaseForm} from './FuelPurchaseForm';
 import {fuelReportPath,fuelWindows,type FuelPeriod,type FuelPurchase,type FuelPurchaseInput,type FuelReport,type FuelWindow} from './fuel';
-import {Button,Group,ListRow,Notice,RoundButton,ScreenHeader,Section,Segment,Tile} from './kit';
+import {Button,Group,ListRow,Notice,RoundButton,Section,Segment,Tile} from './kit';
 import {LightSurface} from './LightSurface';
 import {locale,t} from './i18n';
 import {kmText,money} from './service';
@@ -90,8 +90,13 @@ export function FuelScreen({open,vehicleId,vehicleName,odometerKm,canAdd,onClose
    pending={pending??null} onBack={back} onSave={save} busy={saving} onSavingChange={setSaving}/>:
    <ScrollView style={s.page} contentContainerStyle={{padding:16,paddingTop:insets.top+10,paddingBottom:insets.bottom+32}}
     refreshControl={<RefreshControl refreshing={pulling} onRefresh={()=>{setPulling(true);reload();}} tintColor={c.blue} colors={[c.blue]}/> }>
-    <View style={s.back}><RoundButton icon="arrow-back" label={t('Back to Home')} onPress={back}/></View>
-    <ScreenHeader title={t('Fuel')} subtitle={vehicleName}/>
+    <View style={s.header}>
+     <RoundButton icon="arrow-back" label={t('Back to Home')} onPress={back}/>
+     <View style={s.heading}>
+      <Text style={type.overline} numberOfLines={1}>{vehicleName}</Text>
+      <Text style={type.h1} accessibilityRole="header">{t('Fuel')}</Text>
+     </View>
+    </View>
     {canAdd?<Button title={t(pending?'Resume fuel purchase':'Add fuel purchase')} icon="add" disabled={pending===undefined} style={s.add}
      onPress={()=>{setSavingNotice(false);setAdding(true);}}/>:null}
     {savingNotice?<View accessibilityLiveRegion="polite" style={s.notice}><Notice tone="ok">{t('Fuel purchase saved.')}</Notice></View>:null}
@@ -174,7 +179,8 @@ function PurchaseRow({purchase,first}:{purchase:FuelPurchase;first:boolean}){
 }
 
 const s=StyleSheet.create({
- page:{flex:1,backgroundColor:c.bg},back:{alignSelf:'flex-start',marginBottom:14},add:{marginBottom:16},notice:{marginBottom:12},
+ page:{flex:1,backgroundColor:c.bg},header:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:16},
+ heading:{flex:1,minWidth:0,gap:2},add:{marginBottom:16},notice:{marginBottom:12},
  period:{marginBottom:12},loading:{paddingVertical:16},hero:{overflow:'hidden'},efficiency:{gap:7,marginTop:5,alignItems:'baseline'},metrics:{marginTop:12},
  chart:{flexDirection:'row',gap:6,marginTop:14,alignItems:'flex-end'},column:{flex:1,alignItems:'stretch',minWidth:0,gap:5},
  barSpace:{height:80,justifyContent:'flex-end'},bar:{borderRadius:radius.sm,width:'100%'},
