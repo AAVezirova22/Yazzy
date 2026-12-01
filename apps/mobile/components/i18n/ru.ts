@@ -1075,6 +1075,9 @@ export const RU:Record<string,string>={
  "To draw the full route while Yazzy is closed, Android needs location set to \"Allow all the time\". The next screen opens the setting: choose \"Allow all the time\". Location is only used while a trip is being recorded.":"Чтобы рисовать весь маршрут, когда Yazzy закрыто, Android нужен доступ к местоположению «Разрешить в любом режиме». Следующий экран откроет настройку: выберите «Разрешить в любом режиме». Местоположение используется только во время записи поездки.",
  "Not now":"Не сейчас",
  "Open setting":"Открыть настройку",
+ "Power saving turns GPS off":"Энергосбережение отключает GPS",
+ "With the screen off the phone stops GPS, so trips are drawn as straight lines. Turn Power saving off while you drive.":"При выключенном экране телефон останавливает GPS, и поездки рисуются прямыми линиями. Отключайте энергосбережение, когда едете.",
+ "Open battery settings":"Открыть настройки батареи",
 };
 
 /** Counted texts: [one (1, 21…), few (2–4, 22…), many (5–20, 0…)]. */

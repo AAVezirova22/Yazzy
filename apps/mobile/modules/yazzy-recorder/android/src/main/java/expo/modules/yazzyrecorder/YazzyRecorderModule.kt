@@ -46,6 +46,12 @@ class YazzyRecorderModule:Module(){
   AsyncFunction("openInstaller"){uri:String->val c=appContext.reactContext!!
    c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(uri),"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))}
   AsyncFunction("lastLocation"){RecorderManager.get(appContext.reactContext!!).lastLocation()}
+  // Battery saver can switch GPS off while the screen is off (PowerManager location power save mode); then the
+  // recorder gets no positions and the route turns into straight lines. The app warns while this is the case.
+  AsyncFunction("gpsLimitedByPowerSaving"){
+   val pm=appContext.reactContext!!.getSystemService(Context.POWER_SERVICE) as PowerManager
+   pm.isPowerSaveMode&&Build.VERSION.SDK_INT>=28&&pm.locationPowerSaveMode in setOf(PowerManager.LOCATION_MODE_GPS_DISABLED_WHEN_SCREEN_OFF,PowerManager.LOCATION_MODE_ALL_DISABLED_WHEN_SCREEN_OFF,PowerManager.LOCATION_MODE_THROTTLE_REQUESTS_WHEN_SCREEN_OFF)
+  }
   AsyncFunction("stop"){val c=appContext.reactContext!!;RecorderManager.get(c).stop();c.stopService(Intent(c,RecordingService::class.java));Unit}
   AsyncFunction("sync"){RecorderManager.get(appContext.reactContext!!).sync(true)}
   AsyncFunction("reset"){val c=appContext.reactContext!!;RecorderManager.get(c).reset();c.stopService(Intent(c,RecordingService::class.java));Unit}

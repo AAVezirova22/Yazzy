@@ -4,6 +4,7 @@ import {ActivityIndicator,Pressable,RefreshControl,StyleSheet,Text,useWindowDime
 import Animated,{Extrapolation,interpolate,useAnimatedScrollHandler,useAnimatedStyle,useReducedMotion,useSharedValue} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Updater} from '../Updater';
+import {PowerSavingNotice} from '../PowerSavingNotice';
 import {c,F,radius,type,ui} from '../theme';
 import {Button,Chip,Icon,ListRow,Notice,QuickAction,RoundButton,Section,Tile} from '../kit';
 import {haptic,PressableScale} from '../motion';
@@ -87,6 +88,7 @@ export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offl
   <View style={s.sheet}>
    {offline?<Notice icon="cloud-offline-outline" tone="warn">{offline} Showing what was saved on this phone.</Notice>:null}
    <Updater/>
+   <PowerSavingNotice/>
    {weather.slice(0,2).map(a=><View key={a.id} style={s.weather}>
     <Icon name={a.kind==='heat'?'sunny':a.kind==='storm'?'thunderstorm':'snow'} size={18} color={a.kind==='heat'?c.amber:c.blue}/>
     <View style={{flex:1}}><Text style={s.weatherTitle}>{a.title}</Text><Text style={s.weatherBody}>{a.body}</Text></View>
