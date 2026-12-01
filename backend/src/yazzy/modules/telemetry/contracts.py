@@ -57,6 +57,8 @@ class Position(Contract):
     fix_age: float = Field(default=0, ge=0, le=86400)
     valid_fix: bool = True
     provider: Literal["PHONE", "SIMULATOR", "REPLAY"]
+    # The phone's location provider: "gps", or "network" / "fused" (Wi-Fi and cell) while battery saver keeps GPS off.
+    source: str | None = Field(default=None, max_length=16)
 
 
 class SignalSample(Contract):

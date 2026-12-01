@@ -61,10 +61,17 @@ def haversine(a, b):
     return 6371 * 2 * math.asin(min(1, math.sqrt(h)))
 
 
+# A satellite fix must be within 30 m. Wi-Fi and cell positions are rougher; the phone sends them only while GPS is
+# off (battery saver with the screen off), and a 100 m one still keeps the route on the right streets.
+GPS_ACCURACY_M = 30
+NETWORK_ACCURACY_M = 100
+
+
 def good_fix(value):
-    return (
+    network = value.get("source") not in (None, "gps")
+    return bool(
         value.get("validFix", value.get("valid_fix", False))
-        and value["accuracy"] <= 30
+        and value["accuracy"] <= (NETWORK_ACCURACY_M if network else GPS_ACCURACY_M)
         and value.get("fixAge", value.get("fix_age", 0)) <= 10
     )
 

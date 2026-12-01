@@ -231,3 +231,20 @@ def test_efficiency_allows_the_seconds_lost_at_each_end_of_a_trip():
     assert m["fuelCoverage"] == pytest.approx(57 / 60)
     assert m["litresPer100Km"] == pytest.approx(10)
     assert aggregate([m])["litresPer100Km"] == pytest.approx(10)
+
+
+def test_network_fixes_fill_the_route_while_gps_is_off():
+    from yazzy.modules.trips.domain import good_fix
+
+    gps = {"latitude": 42.5, "longitude": 27.46, "accuracy": 4, "validFix": True, "fixAge": 0}
+    assert good_fix({**gps, "source": "gps"}) and good_fix(gps)
+    assert not good_fix({**gps, "accuracy": 60})
+    assert not good_fix({**gps, "accuracy": 60, "source": "gps"})
+    assert good_fix({**gps, "accuracy": 60, "source": "network"})
+    assert not good_fix({**gps, "accuracy": 400, "source": "network"})
+    obs = [
+        O(0, "GPS", {**gps, "source": "gps"}),
+        O(5, "GPS", {**gps, "longitude": 27.462, "accuracy": 45, "source": "network"}),
+        O(10, "GPS", {**gps, "longitude": 27.464, "source": "gps"}),
+    ]
+    assert len(metrics(obs, 0, 10)["route"]) == 3

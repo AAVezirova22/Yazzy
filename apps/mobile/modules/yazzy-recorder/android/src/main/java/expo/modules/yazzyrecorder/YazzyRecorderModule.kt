@@ -201,7 +201,12 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
   return seen
  }
  // GPS only runs while the adapter answers, so waiting for the car costs no battery and never records the phone wandering around.
- private fun startLocation(){if(locating)return;try{location.requestLocationUpdates(LocationManager.GPS_PROVIDER,2000,3f,this,Looper.getMainLooper());locating=true}catch(e:SecurityException){error="Location permission needed: GPS not recorded"}catch(e:Exception){error="GPS unavailable; OBD capture continues"}}
+ // Battery saver can switch GPS off while the screen is off; Wi-Fi and cell positions (network) keep coming, and the
+ // passive provider hands over fixes other apps (navigation) get. Those fill the holes; see onLocationChanged.
+ private fun startLocation(){if(locating)return;try{location.requestLocationUpdates(LocationManager.GPS_PROVIDER,2000,3f,this,Looper.getMainLooper());locating=true}catch(e:SecurityException){error="Location permission needed: GPS not recorded"}catch(e:Exception){error="GPS unavailable; OBD capture continues"}
+  if(locating)for((provider,every) in listOf(LocationManager.NETWORK_PROVIDER to 5000L,LocationManager.PASSIVE_PROVIDER to 1000L))runCatching{if(provider==LocationManager.PASSIVE_PROVIDER||location.isProviderEnabled(provider))location.requestLocationUpdates(provider,every,0f,this,Looper.getMainLooper())}}
+ @Volatile private var lastGpsFixAt=0L
+ @Volatile private var lastFixTime=0L
  private fun stopLocation(){if(!locating)return;location.removeUpdates(this);locating=false}
  /** The phone's newest known position from any provider, without switching GPS on; null without permission. */
  fun lastLocation():Map<String,Any>?=try{listOf(LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER,"fused").mapNotNull{runCatching{location.getLastKnownLocation(it)}.getOrNull()}.maxByOrNull{it.time}?.let{mapOf("latitude" to it.latitude,"longitude" to it.longitude,"accuracy" to it.accuracy.toDouble(),"at" to it.time/1000.0)}}catch(_:SecurityException){null}
@@ -265,10 +270,15 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
    "01"+(if(fast.isNotEmpty()&&(slot<fast.size||slow.isEmpty()))fast[slot%fast.size] else slow[(n/(fast.size+1))%slow.size])}
   if(!ElmDecoder.allowed(command))return;inFlight=command;sentAt=SystemClock.elapsedRealtime();ch.writeType=if(ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE!=0)BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;ch.value=(command+"\r").toByteArray(Charsets.US_ASCII);if(gatt?.writeCharacteristic(ch)!=true){inFlight=null;error="GATT write failed"}
  }
- override fun onLocationChanged(fix:Location){if(!recording||(!connected&&SystemClock.elapsedRealtime()-lastObdAt>20000))return;val age=(SystemClock.elapsedRealtimeNanos()-fix.elapsedRealtimeNanos)/1e9
+ override fun onLocationChanged(fix:Location){if(!recording||(!connected&&SystemClock.elapsedRealtime()-lastObdAt>20000))return
+  // The same fix can arrive twice (our GPS request and the passive one). Network fixes only count while GPS is silent.
+  if(fix.time==lastFixTime)return;lastFixTime=fix.time
+  val source=fix.provider?:LocationManager.GPS_PROVIDER
+  if(source==LocationManager.GPS_PROVIDER)lastGpsFixAt=SystemClock.elapsedRealtime() else if(SystemClock.elapsedRealtime()-lastGpsFixAt<10000)return
+  val age=(SystemClock.elapsedRealtimeNanos()-fix.elapsedRealtimeNanos)/1e9
   if(age<=10&&fix.accuracy<=100&&SystemClock.elapsedRealtime()-lastMovingAt<=15000){parkedJson=JSONObject().put("latitude",fix.latitude).put("longitude",fix.longitude).put("accuracy",fix.accuracy.toDouble()).put("at",System.currentTimeMillis()/1000.0).toString();reportPrefs.edit().putString("parked",parkedJson).apply()}
- val position=JSONObject().put("latitude",fix.latitude).put("longitude",fix.longitude).put("accuracy",fix.accuracy.toDouble()).put("fixAge",age.coerceAtLeast(0.0)).put("validFix",age<=10).put("provider","PHONE");try{store.enqueue("GPS",position,"deg")}catch(_:Exception){error="Queue full; recording stopped";stop()}}
- override fun onProviderDisabled(provider:String){error="GPS unavailable; OBD capture continues"}
+ val position=JSONObject().put("latitude",fix.latitude).put("longitude",fix.longitude).put("accuracy",fix.accuracy.toDouble()).put("fixAge",age.coerceAtLeast(0.0)).put("validFix",age<=10).put("provider","PHONE").put("source",source);try{store.enqueue("GPS",position,"deg")}catch(_:Exception){error="Queue full; recording stopped";stop()}}
+ override fun onProviderDisabled(provider:String){if(provider==LocationManager.GPS_PROVIDER)error="GPS unavailable; OBD capture continues"}
  /**
   * Uploads queued readings batch after batch until the queue is empty. Runs every 5 s while recording, straight
   * after a stop and when the app opens; after a failure it retries with backoff, also when nothing is recording,

@@ -74,7 +74,7 @@ def test_business_dashboard_shows_last_drive_and_live_position(client, enrolled)
     samples = [
         {"sequence": 0, "observedAt": iso(start), "signal": "VEHICLE_SPEED", "value": 48, "unit": "km/h"},
         {"sequence": 1, "observedAt": iso(start + 0.5), "signal": "GPS", "unit": "deg",
-         "value": {"latitude": 42.69, "longitude": 23.32, "accuracy": 8, "provider": "PHONE"}},
+         "value": {"latitude": 42.69, "longitude": 23.32, "accuracy": 8, "provider": "PHONE", "source": "network"}},
     ]
     data = {"schemaVersion": 1, "batchId": "dash-1", "deviceId": enrol["deviceId"], "assignmentId": enrol["assignmentId"],
             "sessionId": "dash-session", "sequenceStart": 0, "source": "MOBILE_OBD", "platform": "ANDROID", "samples": samples}
