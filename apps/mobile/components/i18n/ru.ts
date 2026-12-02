@@ -1095,6 +1095,9 @@ export const RU:Record<string,string>={
  "This car’s tank average is used when a trip has reliable distance but too little fuel data.":"Средний расход этого автомобиля используется при надёжном пробеге и недостатке данных о топливе.",
  "Trip distance × this car’s tank average":"Пробег поездки × средний расход этого автомобиля",
  "Validated fuel counter":"Проверенный счётчик топлива",
+ "Tap the route to see your speed there":"Нажмите на маршрут, чтобы увидеть скорость в этом месте",
+ "Speed at {time}":"Скорость в {time}",
+ "No speed reading at {time}":"Нет данных о скорости в {time}",
 };
 
 /** Counted texts: [one (1, 21…), few (2–4, 22…), many (5–20, 0…)]. */

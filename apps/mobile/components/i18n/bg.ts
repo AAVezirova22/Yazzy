@@ -1095,6 +1095,9 @@ export const BG:Record<string,string>={
  "This car’s tank average is used when a trip has reliable distance but too little fuel data.":"Средният разход на този автомобил се използва при надежден пробег и недостатъчни данни за горивото.",
  "Trip distance × this car’s tank average":"Пробег на пътуването × средния разход на този автомобил",
  "Validated fuel counter":"Проверен брояч за гориво",
+ "Tap the route to see your speed there":"Докоснете маршрута, за да видите скоростта си там",
+ "Speed at {time}":"Скорост в {time}",
+ "No speed reading at {time}":"Няма отчетена скорост в {time}",
 };
 
 /** Counted texts: [one, other]. */

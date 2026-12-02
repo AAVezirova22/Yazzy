@@ -28,6 +28,7 @@ type Props={trip:any;vehicleId:string;vehicleName?:string;vinModel?:VinModel|nul
 export const minutes=(seconds:number)=>seconds>=3600?t('{h} h {m} min',{h:Math.floor(seconds/3600),m:Math.round(seconds%3600/60)}):seconds>=60?t('{n} min',{n:Math.round(seconds/60)}):t('{n} s',{n:Math.round(seconds)});
 export const distance=(km:number|null|undefined)=>km==null?'—':km<1?t('{n} m',{n:Math.round(km*1000)}):t('{n} km',{n:km.toFixed(km<10?2:1)});
 const clock=(at:number)=>new Date(at*1000).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
+const seconds=(at:number)=>new Date(at*1000).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const eventLabel=(e:DrivingEvent)=>t(e.type==='HARD_BRAKING'?'Hard braking':'Hard acceleration');
 const eventText=(e:DrivingEvent)=>t('{from} → {to} km/h in {s} s · {peak} m/s² · {time}',{from:Math.round(e.fromKmh),to:Math.round(e.toKmh),s:e.durationSeconds.toFixed(1),peak:e.peakMetresPerSecond2.toFixed(1),time:clock(e.time)});
 const num=(value:number|null|undefined,digits=1)=>value==null?'—':value.toFixed(digits);
@@ -55,12 +56,34 @@ function RouteLayers({route,events}:{route:LatLng[];events:DrivingEvent[]}){
  </>;
 }
 
+/** Metres between two points; plenty accurate over the few hundred metres a tap is matched within. */
+function metres(a:LatLng,b:LatLng){
+ const k=111320,dx=(b.longitude-a.longitude)*k*Math.cos(a.latitude*Math.PI/180),dy=(b.latitude-a.latitude)*k;
+ return Math.hypot(dx,dy);
+}
+const TAP_METRES=300;
+type Picked={coordinate:LatLng;time:number;kmh?:number|null};
+
 /** Full-screen trip page: a night summary with the distance up front, the route, overview tiles, charts and export. */
 export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Props){
  const m=trip.metrics,from=trip.startAt,to=trip.endAt??trip.startAt;
  const [speed,setSpeed]=useState<Series|null>(()=>seen.get(trip.id)?.[0]??null),[rpm,setRpm]=useState<Series|null>(()=>seen.get(trip.id)?.[1]??null),[failed,setFailed]=useState('');
  const [expanded,setExpanded]=useState(false),[exporting,setExporting]=useState(false),insets=useSafeAreaInsets(),inlineMap=useRef<MapView|null>(null);
  const [fuelDetail,setFuelDetail]=useState<{id:string;estimate:TripFuelEstimate|null}|null>(null);
+ // A tap on the full map: the nearest recorded point of the route, and the car's speed at that moment.
+ const [picked,setPicked]=useState<Picked|null>(null);
+ const timed:{coordinate:LatLng;time:number}[]=useMemo(()=>(m.route||[]).filter((p:any)=>p.time!=null).map((p:any)=>({coordinate:{latitude:p.latitude,longitude:p.longitude},time:p.time})),[trip.id]);
+ const pick=(at:LatLng)=>{
+  let best:{coordinate:LatLng;time:number}|null=null,gap=Infinity;
+  for(const p of timed){const d=metres(at,p.coordinate);if(d<gap){gap=d;best=p;}}
+  if(!best||gap>TAP_METRES){setPicked(null);return;}
+  const chosen=best;setPicked({...chosen,kmh:undefined});
+  const nearest=(points:Point[])=>points.reduce<Point|null>((a,p)=>!a||Math.abs(p.observedAt-chosen.time)<Math.abs(a.observedAt-chosen.time)?p:a,null);
+  const fallback=()=>{const p=speed?nearest(speed.points):null;return p&&Math.abs(p.observedAt-chosen.time)<=30?p.value:null;};
+  call(`/vehicles/${vehicleId}/telemetry?signal=VEHICLE_SPEED&from=${chosen.time-5}&to=${chosen.time+5}&resolution=10`)
+   .then((r:Series)=>{const p=nearest(r.points||[]);return p?p.value:fallback();},()=>fallback())
+   .then(kmh=>setPicked(cur=>cur&&cur.time===chosen.time?{...cur,kmh}:cur));
+ };
  const route:LatLng[]=useMemo(()=>(m.route||[]).map((p:any)=>({latitude:p.latitude,longitude:p.longitude})),[trip.id]);
  useEffect(()=>{
   if(seen.has(trip.id))return;
@@ -163,8 +186,13 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
    <Button title={t(exporting?'Preparing…':'Export PDF')} icon="download-outline" disabled={exporting} onPress={exportPdf} style={{marginVertical:0,paddingHorizontal:18}}/>
   </View>
 
-  {route.length?<FullMap visible={expanded} onClose={()=>setExpanded(false)} region={regionFor(route)} title={`${clock(from)} – ${clock(to)}`}
+  {route.length?<FullMap visible={expanded} onClose={()=>{setExpanded(false);setPicked(null);}} region={regionFor(route)} title={`${clock(from)} – ${clock(to)}`} onMapPress={pick}
    peek={<View style={{paddingBottom:4}}>
+    <View style={s.pickRow}>
+     {picked?<><Text style={s.pickSpeed}>{picked.kmh===undefined?'…':picked.kmh===null?'—':Math.round(picked.kmh)}<Text style={s.pickUnit}> {t('km/h')}</Text></Text>
+      <Text style={ui.caption}>{picked.kmh===null?t('No speed reading at {time}',{time:seconds(picked.time)}):t('Speed at {time}',{time:seconds(picked.time)})}</Text></>
+     :<Text style={ui.caption}>{t('Tap the route to see your speed there')}</Text>}
+    </View>
     <View style={[ui.row,{justifyContent:'space-between'}]}>
      <View><Text style={type.overline}>{t('Distance')}</Text><Text style={s.peekValue}>{distance(m.distanceKm)}</Text></View>
      <View style={{alignItems:'flex-end'}}><Text style={type.overline}>{t('Duration')}</Text><Text style={s.peekValue}>{minutes(m.durationSeconds||0)}</Text></View>
@@ -176,6 +204,7 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
    </View>}
    more={events.length?<View>{events.map(e=><EventRow key={e.type+e.time} event={e}/>)}</View>:<Text style={[ui.body,{paddingVertical:8}]}>{t('A smooth drive: no hard braking or acceleration.')}</Text>}>
    <RouteLayers route={route} events={events}/>
+   {picked?<Dot key={picked.time} coordinate={picked.coordinate} title={t('Speed at {time}',{time:seconds(picked.time)})}/>:null}
   </FullMap>:null}
  </View>;
 }
@@ -210,6 +239,9 @@ function EventRow({event:e}:{event:DrivingEvent}){
 }
 
 const s=StyleSheet.create({
+ pickRow:{marginBottom:12,minHeight:44,justifyContent:'center'},
+ pickSpeed:{fontFamily:F[700],fontSize:30,color:c.ink,fontVariant:['tabular-nums']},
+ pickUnit:{fontFamily:F[600],fontSize:15,color:c.muted},
  page:{flex:1,backgroundColor:c.bg},
  nums:{fontVariant:['tabular-nums']},
  back:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:c.frost,borderRadius:radius.pill,paddingVertical:10,paddingHorizontal:14,borderWidth:StyleSheet.hairlineWidth,borderColor:c.frostLine,...shadow},
