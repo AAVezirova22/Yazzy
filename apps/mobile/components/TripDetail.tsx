@@ -100,6 +100,10 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
   return()=>{active=false;};
  },[trip.id,call]);
  const speeds=(speed?.points||[]).map(p=>p.value),topSpeed=speeds.length?Math.max(...speeds):null;
+ // Where the top speed was: the route point nearest in time to the fastest reading (within a minute).
+ const topAt=topSpeed==null?null:(speed?.points||[]).find(p=>p.value===topSpeed)||null;
+ const topPoint=topAt?timed.reduce<{coordinate:LatLng;time:number}|null>((a,p)=>!a||Math.abs(p.time-topAt.observedAt)<Math.abs(a.time-topAt.observedAt)?p:a,null):null;
+ const showTop=topAt&&topPoint&&Math.abs(topPoint.time-topAt.observedAt)<=60?()=>{setPicked({coordinate:topPoint.coordinate,time:topAt.observedAt,kmh:topSpeed});setExpanded(true);}:undefined;
  const events:DrivingEvent[]=m.drivingEvents||[],braking=events.filter(e=>e.type==='HARD_BRAKING').length,accelerating=events.length-braking;
  const fuel:TripFuelEstimate|null|undefined=fuelDetail!==null&&fuelDetail.id===trip.id?fuelDetail.estimate:trip.fuelEstimate;
  const {source,litres,rate,estimated}=tripFuelReadout(m,fuel),stationary=trip.status==='STATIONARY';
@@ -159,7 +163,7 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
 
    <Section title={t('Overview')}/>
    <View style={s.grid}>
-    <Tile style={s.half} icon="speedometer-outline" label={t('Top speed')} value={topSpeed!=null?num(topSpeed,0):'—'} unit={topSpeed!=null?t('km/h'):undefined}/>
+    <Tile style={s.half} icon="speedometer-outline" label={t('Top speed')} value={topSpeed!=null?num(topSpeed,0):'—'} unit={topSpeed!=null?t('km/h'):undefined} onPress={showTop}/>
     <Tile style={s.half} icon="time-outline" label={t('Moving')} value={minutes(m.movingSeconds||0)}/>
     <Tile style={s.half} icon="hourglass-outline" label={t('Idling')} value={minutes(m.idleEngineSeconds||0)} caption={t('Engine on, standing')}/>
     <Tile style={s.half} icon="leaf-outline" tone="green" label={t('Per 100 km')} value={num(rate)} unit={rate!=null?t('L'):undefined} caption={estimated?fuelSourceLabel(source)??undefined:undefined}/>
@@ -187,6 +191,7 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
   </View>
 
   {route.length?<FullMap visible={expanded} onClose={()=>{setExpanded(false);setPicked(null);}} region={regionFor(route)} title={`${clock(from)} – ${clock(to)}`} onMapPress={pick}
+   onReady={map=>{if(picked)map.animateToRegion({...picked.coordinate,latitudeDelta:0.012,longitudeDelta:0.012},500);}}
    peek={<View style={{paddingBottom:4}}>
     <View style={s.pickRow}>
      {picked?<><Text style={s.pickSpeed}>{picked.kmh===undefined?'…':picked.kmh===null?'—':Math.round(picked.kmh)}<Text style={s.pickUnit}> {t('km/h')}</Text></Text>
