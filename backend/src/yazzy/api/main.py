@@ -199,6 +199,7 @@ def auth_config():
     return {
         "demoEnabled": settings.demo_enabled and settings.environment != "production",
         "oidcEnabled": bool(settings.oidc_issuer),
+        "accountsEnabled": settings.accounts_enabled,
         "passwordRequired": bool(settings.access_password),
     }
 
@@ -206,30 +207,41 @@ def auth_config():
 # The access password may be as short as 4 characters, so wrong guesses are capped: a few per
 # address, and a few dozen an hour from everywhere together, which keeps even a 4-digit code out of
 # reach of a bot. While locked, the right password is refused too, or guessing could go on.
+# E-mail and password accounts have strong passwords, so they are limited per address and per account only: one account
+# under attack, or one noisy address, never locks anyone else out. Only the short shared access password above also
+# has the overall limit.
 FAILURES_PER_ADDRESS, ADDRESS_WINDOW = 5, 900
+FAILURES_PER_ACCOUNT = 20
 FAILURES_OVERALL, OVERALL_WINDOW = 20, 3600
-_failures: deque[tuple[float, str]] = deque()
+# (time, address, account): account is None for the shared access password.
+_failures: deque[tuple[float, str, str | None]] = deque()
 _failures_lock = threading.Lock()
 
 
-def login_locked(address: str) -> int:
-    """Seconds until a login from `address` may be tried again (0: now)."""
+def login_locked(address: str, account: str | None = None) -> int:
+    """Seconds until a login from `address` (to `account`, for e-mail sign-in) may be tried again (0: now)."""
     now = time.time()
     with _failures_lock:
         while _failures and _failures[0][0] < now - OVERALL_WINDOW:
             _failures.popleft()
         waits = []
-        mine = [t for t, a in _failures if a == address and t >= now - ADDRESS_WINDOW]
+        mine = [t for t, a, _ in _failures if a == address and t >= now - ADDRESS_WINDOW]
         if len(mine) >= FAILURES_PER_ADDRESS:
             waits.append(mine[-FAILURES_PER_ADDRESS] + ADDRESS_WINDOW - now)
-        if len(_failures) >= FAILURES_OVERALL:
-            waits.append(_failures[-FAILURES_OVERALL][0] + OVERALL_WINDOW - now)
+        if account is None:
+            shared = [t for t, _, who in _failures if who is None]
+            if len(shared) >= FAILURES_OVERALL:
+                waits.append(shared[-FAILURES_OVERALL] + OVERALL_WINDOW - now)
+        else:
+            theirs = [t for t, _, who in _failures if who == account and t >= now - ADDRESS_WINDOW]
+            if len(theirs) >= FAILURES_PER_ACCOUNT:
+                waits.append(theirs[-FAILURES_PER_ACCOUNT] + ADDRESS_WINDOW - now)
         return max(0, int(max(waits, default=0)) + (1 if waits else 0))
 
 
-def login_failed(address: str):
+def login_failed(address: str, account: str | None = None):
     with _failures_lock:
-        _failures.append((time.time(), address))
+        _failures.append((time.time(), address, account))
 
 
 @app.post("/api/v1/auth/demo")

@@ -249,8 +249,8 @@ def accept_invitation(
 ):
     from yazzy.api.main import login_failed
 
-    address = throttle(request)
     email = data.email.strip().lower()
+    address = throttle(request, email)
     code_hash = digest(data.code.strip())
     invitation = db.scalar(
         select(BusinessInvitation).where(BusinessInvitation.token_hash == code_hash)
@@ -263,7 +263,7 @@ def accept_invitation(
         fail("INVALID_INVITATION", 404)
     account = db.scalar(select(Account).where(Account.email == email))
     if account and not check_password(data.password, account.password_hash):
-        login_failed(address)
+        login_failed(address, email)
         time.sleep(1)
         fail("INVALID_LOGIN", 401)
     if not account and len(data.password) < 8:

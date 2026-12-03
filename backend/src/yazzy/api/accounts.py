@@ -19,11 +19,17 @@ from sqlalchemy import case, delete, select
 from yazzy.config import settings
 from yazzy.infrastructure.db import get_db
 from yazzy.infrastructure.models import Account, LoginSession, Membership, Organisation
-from yazzy.modules.identity.policy import OWNERS, authenticate, digest, fail, new_session
+from yazzy.modules.identity.policy import (
+    ACCOUNT_TOKEN_SECONDS,
+    OWNERS,
+    authenticate,
+    digest,
+    fail,
+    new_session,
+)
 from yazzy.modules.telemetry.contracts import Identifier
 
 router = APIRouter(prefix="/api/v1/auth")
-TOKEN_DAYS = 180
 SHARED = "personal-sandbox"
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 
@@ -91,11 +97,18 @@ def subject(account: Account) -> str:
     return f"account:{account.id}"
 
 
-def throttle(request: Request):
+def require_password_accounts():
+    if not settings.accounts_enabled:
+        fail("PASSWORD_ACCOUNTS_DISABLED", 404)
+
+
+def throttle(request: Request, account: str):
+    """Sign-in attempts are limited per source address and per account, so one account under attack, or one noisy
+    address, does not stop anybody else from signing in."""
     from yazzy.api.main import login_locked
 
     address = request.client.host if request.client else "unknown"
-    wait = login_locked(address)
+    wait = login_locked(address, account)
     if wait:
         raise HTTPException(429, {"code": "TOO_MANY_ATTEMPTS", "retryAfter": wait}, headers={"Retry-After": str(wait)})
     return address
@@ -130,15 +143,16 @@ def retire_shared_access(db, owner: Membership):
 
 
 def signed_in(db, account: Account, member: Membership, new: bool) -> dict:
-    token, _ = new_session(db, member, lifetime=TOKEN_DAYS * 86400)
+    token, _ = new_session(db, member, lifetime=ACCOUNT_TOKEN_SECONDS)
     return {"token": token, "account": {"id": account.id, "email": account.email, "name": account.name},
             "tenantId": member.tenant_id, "role": member.role, "businessOnly": member.business_only, "new": new}
 
 
 @router.post("/register", status_code=201, response_model=AccountSession)
 def register(data: Register, request: Request, db=Depends(get_db, scope="function")):
-    throttle(request)
+    require_password_accounts()
     email = data.email.strip().lower()
+    throttle(request, email)
     if not EMAIL.match(email):
         fail("INVALID_EMAIL", 422)
     if db.scalar(select(Account).where(Account.email == email)):
@@ -172,10 +186,12 @@ def login(data: Login, request: Request, response: Response, browser: bool = Fal
 
     if browser and request.headers.get("origin") not in {None, *settings.allowed_web_origins}:
         fail("ORIGIN_DENIED", 403)
-    address = throttle(request)
-    account = db.scalar(select(Account).where(Account.email == data.email.strip().lower()))
+    require_password_accounts()
+    email = data.email.strip().lower()
+    address = throttle(request, email)
+    account = db.scalar(select(Account).where(Account.email == email))
     if not account or not check_password(data.password, account.password_hash):
-        login_failed(address)
+        login_failed(address, email)
         time.sleep(1)  # slows password guessing; runs in the threadpool
         fail("INVALID_LOGIN", 401)
     member = db.scalar(
@@ -193,6 +209,16 @@ def login(data: Login, request: Request, response: Response, browser: bool = Fal
                             secure=settings.environment != "development", max_age=28800)
         return {"tenantId": member.tenant_id, "csrfToken": csrf}
     return signed_in(db, account, member, new=False)
+
+
+@router.post("/sign-out-all")
+def sign_out_everywhere(ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
+    """Ends every app sign-in of this account (a lost phone included); each device must sign in again."""
+    if not ctx.subject.startswith("account:"):
+        fail("ROLE_ACCESS_DENIED", 403)
+    memberships = select(Membership.id).where(Membership.subject == ctx.subject)
+    db.execute(delete(LoginSession).where(LoginSession.membership_id.in_(memberships)))
+    return {"signedOut": True}
 
 
 @router.get("/account")

@@ -86,6 +86,11 @@ def audit(db, ctx, action, resource_id, detail=None):
     )
 
 
+# An app sign-in lasts a month and renews while it is used (see authenticate), instead of six months from the day
+# it was created; "sign out everywhere" and sign-out revoke it at once.
+ACCOUNT_TOKEN_SECONDS = 30 * 86400
+
+
 def new_session(db, membership, lifetime: float = 3600 * 8):
     token, csrf = secrets.token_urlsafe(40), secrets.token_urlsafe(24)
     db.add(
@@ -118,9 +123,14 @@ def authenticate(request: Request, db=Depends(get_db, scope="function")) -> Cont
     if bearer.startswith("Bearer ") and "." not in bearer[7:]:
         # An account's app token (see yazzy.api.accounts): opaque, so never a JWT. Sent as a header, never as a
         # cookie, so it needs no CSRF token.
-        session = db.get(LoginSession, digest(bearer[7:]))
-        if not session or session.expires_at < time.time():
+        if not settings.accounts_enabled:
             fail("AUTHENTICATION_REQUIRED", 401)
+        session = db.get(LoginSession, digest(bearer[7:]))
+        now = time.time()
+        if not session or session.expires_at < now:
+            fail("AUTHENTICATION_REQUIRED", 401)
+        if session.expires_at - now < ACCOUNT_TOKEN_SECONDS / 2:
+            session.expires_at = now + ACCOUNT_TOKEN_SECONDS
         member = db.get(Membership, session.membership_id)
     elif bearer.startswith("Bearer ") and settings.oidc_issuer:
         try:

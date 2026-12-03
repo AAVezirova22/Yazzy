@@ -146,3 +146,131 @@ def test_expired_trips_lose_event_and_parked_coordinates():
         assert trip.metrics["drivingEvents"][0]["latitude"] is None
         assert "27.4" not in str(trip.metrics)
         assert car.profile["parked"] is None and car.profile["vin"] == "x"
+
+
+def _login(c, email, password):
+    return c.post("/api/v1/auth/login", json={"email": email, "password": password})
+
+
+def test_a_failing_account_or_address_does_not_lock_everyone_out(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from yazzy.api import accounts, main
+
+    monkeypatch.setattr(accounts.time, "sleep", lambda _s: None)
+    main._failures.clear()
+    with TestClient(app_for_tests()) as c:
+        for email in ("a@example.com", "b@example.com"):
+            assert (
+                c.post(
+                    "/api/v1/auth/register", json={"email": email, "password": "correct horse"}
+                ).status_code
+                == 201
+            )
+        # Someone hammers account A from many addresses (the proxy header can be forged).
+        for i in range(main.FAILURES_OVERALL + 5):
+            main.login_failed(f"203.0.113.{i}", "a@example.com")
+        # Account B still signs in, and the shared access password has its own, separate counter.
+        assert _login(c, "b@example.com", "correct horse").status_code == 200
+        assert main.login_locked("198.51.100.1") == 0
+        # Enough failures against A, from anywhere, do lock A.
+        for i in range(main.FAILURES_PER_ACCOUNT):
+            main.login_failed(f"192.0.2.{i}", "a@example.com")
+        assert main.login_locked("198.51.100.1", "a@example.com") > 0
+        assert main.login_locked("198.51.100.1", "b@example.com") == 0
+    main._failures.clear()
+
+
+def app_for_tests():
+    from yazzy.api.main import app
+
+    return app
+
+
+def test_password_accounts_can_be_switched_off(monkeypatch):
+    import dataclasses
+
+    from fastapi.testclient import TestClient
+
+    from yazzy.api import main
+    from yazzy.modules.identity import policy
+
+    with TestClient(app_for_tests()) as c:
+        made = c.post(
+            "/api/v1/auth/register", json={"email": "p@example.com", "password": "correct horse"}
+        )
+        token = made.json()["token"]
+        assert (
+            c.get("/api/v1/vehicles", headers={"Authorization": f"Bearer {token}"}).status_code
+            == 200
+        )
+        off = dataclasses.replace(main.settings, password_accounts="false")
+        monkeypatch.setattr(main, "settings", off)
+        monkeypatch.setattr(policy, "settings", off)
+        from yazzy.api import accounts
+
+        monkeypatch.setattr(accounts, "settings", off)
+        assert c.get("/api/v1/auth/config").json()["accountsEnabled"] is False
+        assert _login(c, "p@example.com", "correct horse").status_code == 404
+        assert (
+            c.post(
+                "/api/v1/auth/register",
+                json={"email": "q@example.com", "password": "correct horse"},
+            ).status_code
+            == 404
+        )
+        # A token issued earlier stops working too.
+        assert (
+            c.get("/api/v1/vehicles", headers={"Authorization": f"Bearer {token}"}).status_code
+            == 401
+        )
+
+
+def test_production_defaults_to_oidc_only():
+    import dataclasses
+
+    from yazzy.config import settings
+
+    assert (
+        dataclasses.replace(
+            settings, environment="production", password_accounts=""
+        ).accounts_enabled
+        is False
+    )
+    assert dataclasses.replace(
+        settings, environment="production", password_accounts="true"
+    ).accounts_enabled
+    assert dataclasses.replace(
+        settings, environment="staging", password_accounts=""
+    ).accounts_enabled
+
+
+def test_sessions_renew_while_used_and_can_all_be_revoked():
+    import time as clock
+
+    from fastapi.testclient import TestClient
+
+    from yazzy.infrastructure.models import LoginSession
+    from yazzy.modules.identity.policy import ACCOUNT_TOKEN_SECONDS, digest
+
+    with TestClient(app_for_tests()) as c:
+        made = c.post(
+            "/api/v1/auth/register", json={"email": "r@example.com", "password": "correct horse"}
+        ).json()
+        token = made["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        second = _login(c, "r@example.com", "correct horse").json()["token"]
+        with transaction() as db:
+            row = db.get(LoginSession, digest(token))
+            assert row.expires_at - clock.time() <= ACCOUNT_TOKEN_SECONDS + 5  # a month, not six
+            row.expires_at = clock.time() + 3 * 86400  # nearly over
+        assert c.get("/api/v1/vehicles", headers=headers).status_code == 200
+        with transaction() as db:
+            assert db.get(LoginSession, digest(token)).expires_at - clock.time() > 25 * 86400
+        # Sign out everywhere ends the other sign-in as well.
+        assert c.post("/api/v1/auth/sign-out-all", headers=headers).status_code == 200
+        for t in (token, second):
+            assert (
+                c.get("/api/v1/vehicles", headers={"Authorization": f"Bearer {t}"}).status_code
+                == 401
+            )

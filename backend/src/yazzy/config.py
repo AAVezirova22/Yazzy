@@ -24,6 +24,9 @@ class Settings:
     oidc_client_id: str = os.getenv("OIDC_CLIENT_ID", "")
     oidc_client_secret: str = os.getenv("OIDC_CLIENT_SECRET", "")
     session_secret: str = os.getenv("SESSION_SECRET", "")
+    # "true"/"false" decides whether e-mail and password accounts exist. Unset: on everywhere except production, where
+    # sign-in is OIDC only until someone switches it on deliberately.
+    password_accounts: str = os.getenv("YAZZY_PASSWORD_ACCOUNTS", "").strip().lower()
     advisor_url: str = os.getenv("ADVISOR_URL", "")
     # A pasted key often brings a space or line break along.
     advisor_key: str = os.getenv("ADVISOR_API_KEY", "").strip()
@@ -45,6 +48,12 @@ class Settings:
     obd_ai_url: str = os.getenv("OBD_AI_URL", "")
     obd_ai_key: str = os.getenv("OBD_AI_KEY", "").strip()
     obd_ai_model: str = os.getenv("OBD_AI_MODEL", "")
+
+    @property
+    def accounts_enabled(self) -> bool:
+        if self.password_accounts in {"true", "false"}:
+            return self.password_accounts == "true"
+        return self.environment != "production"
 
     @property
     def allowed_web_origins(self) -> tuple[str, ...]:
