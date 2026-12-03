@@ -58,6 +58,8 @@ export const MoreTab=memo(function MoreTab({vehicle,vehicleCount,selected,api,pa
   <Section title={t('Account')}/>
   <Group>
    <ListRow card={false} first icon="person-circle" tone="blue" title={account?.name||account?.email||t('Signed in')} caption={[account?.name?account.email:null,host].filter(Boolean).join(' · ')}/>
+   <ListRow card={false} icon="shield-half-outline" title={t('Sign out everywhere')} caption={t("Ends this account's sign-in on every phone, for example a lost one.")}
+    onPress={()=>Alert.alert(t('Sign out everywhere?'),t('Every phone signed in to this account will need the e-mail and password again, including this one.'),[{text:t('Cancel'),style:'cancel'},{text:t('Sign out everywhere'),style:'destructive',onPress:()=>run(async()=>{await server.signOutEverywhere();onSignOut();})}])}/>
    <ListRow card={false} icon="log-out-outline" title={t('Sign out')} caption={t('Recordings not yet uploaded stay on the phone.')}
     onPress={()=>Alert.alert(t('Sign out?'),t("You will need your e-mail and password to sign in again. Recording stops, and your ЕГН, fine results, registration certificate photos and weather location are removed from this phone."),[{text:t('Cancel'),style:'cancel'},{text:t('Sign out'),style:'destructive',onPress:onSignOut}])}/>
   </Group>

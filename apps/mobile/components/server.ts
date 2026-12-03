@@ -12,6 +12,7 @@ export const defaultApi=process.env.EXPO_PUBLIC_API_URL||'http://localhost:8000'
 // The Render server was shut down in November 2026 (its database ran out of free transfer). Phones that saved it
 // move to this build's server on launch, with the same access password.
 const RETIRED=['https://yazzy-api.onrender.com'];
+const PENDING='yazzy-pending-revoke';
 // account: e-mail and password, with a long-lived token kept on the phone (unlocked by fingerprint or face).
 // demo: the shared garage of the app before accounts; it is only kept so the first account can take it over.
 type Mode='account'|'demo'|'oidc';
@@ -92,6 +93,7 @@ export const server={
   else if(access){st.mode='oidc';st.token=access;}
   else if(await SecureStore.getItemAsync('yazzy-sandbox')==='1'){st.mode='demo';st.token='LOCAL_DEMO';st.csrf=await SecureStore.getItemAsync('yazzy-csrf')||'';}
   return st.mode;
+  void server.retryRevocation();
  },
  /** Connects to a server's personal garage and remembers it. A different server starts from an empty cache. */
  async connect(address:string,password:string){
@@ -120,6 +122,22 @@ export const server={
   const r=await request(api+'/api/v1/auth/register',{method:'POST',credentials:'include',
    headers:{'Content-Type':'application/json',...(claim?{'X-CSRF-Token':st.csrf}:{})},body:JSON.stringify({email,password,name,claim})});
   await this.accountSignedIn(api,r);
+ },
+ /** Ends a sign-in the phone has already forgotten but the server may not know about yet. */
+ async retryRevocation(){
+  try{
+   const raw=await SecureStore.getItemAsync(PENDING);if(!raw)return;
+   const {api,token}=JSON.parse(raw) as {api:string;token:string};
+   const r=await request(api+'/api/v1/auth/sign-out',{method:'POST',headers:{Authorization:'Bearer '+token}},10000);
+   // 401: the server no longer knows this token, which is what we wanted.
+   if(r.ok||r.status===401)await SecureStore.deleteItemAsync(PENDING).catch(()=>{});
+  }catch{/* offline: try again at the next start */}
+ },
+ /** Ends every sign-in of this account on every phone; throws if the server could not be reached. */
+ async signOutEverywhere(){
+  if(st.mode!=='account')return;
+  const r=await request(st.api+'/api/v1/auth/sign-out-all',{method:'POST',headers:{Authorization:'Bearer '+st.token}},15000);
+  if(!r.ok)throw new Error(t('Request failed (HTTP {status})',{status:r.status}));
  },
  async login(email:string,password:string,address?:string){
   const api=normaliseApi(address||st.api);
@@ -167,7 +185,10 @@ export const server={
  /** Signs this phone out of its account; the e-mail and password sign it in again. */
  /** wipe: also removes this person's identity numbers, fines, certificate photos and weather position from the phone. */
  async signOut(wipe=true){
-  if(st.mode==='account')request(st.api+'/api/v1/auth/sign-out',{method:'POST',headers:{Authorization:'Bearer '+st.token}},10000).catch(()=>{});
+  // The server must end the sign-in too, or a copy of the token would stay valid. The token is written down first and
+  // removed once the server confirms, so a lost connection (or a closed app) cannot leave it silently active:
+  // retryRevocation() finishes the job at the next start.
+  if(st.mode==='account'){await SecureStore.setItemAsync(PENDING,JSON.stringify({api:st.api,token:st.token})).catch(()=>{});void server.retryRevocation();}
   Object.assign(st,{mode:null,token:'',csrf:'',account:null,access:null});
   await Promise.all([clearCache(),wipe?wipePrivateData():Promise.resolve(),...['yazzy-account-token','yazzy-account','yazzy-sandbox','yazzy-access','yazzy-refresh','yazzy-csrf','yazzy-vehicle','yazzy-access-policy'].map(k=>SecureStore.deleteItemAsync(k).catch(()=>{}))]);
  },

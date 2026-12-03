@@ -1107,6 +1107,10 @@ export const BG:Record<string,string>={
  "Cold lowers an electric car's range; expect less than usual.":"Студът намалява пробега на електромобила; очаквайте по-малко от обикновено.",
  "Its 12 V battery last read {v} V; a weak one can stop the car from starting.":"12-волтовият му акумулатор последно показа {v} V; слаб акумулатор може да попречи на колата да тръгне.",
  "You will need your e-mail and password to sign in again. Recording stops, and your ЕГН, fine results, registration certificate photos and weather location are removed from this phone.":"Ще ви трябват имейлът и паролата, за да влезете отново. Записът спира, а ЕГН, глобите, снимките на талона и местоположението за времето се изтриват от този телефон.",
+ "Sign out everywhere":"Изход от всички устройства",
+ "Ends this account's sign-in on every phone, for example a lost one.":"Прекратява входа на този акаунт на всеки телефон, например на изгубен.",
+ "Sign out everywhere?":"Изход от всички устройства?",
+ "Every phone signed in to this account will need the e-mail and password again, including this one.":"Всеки телефон, влязъл в този акаунт, ще има нужда отново от имейл и парола, включително този.",
 };
 
 /** Counted texts: [one, other]. */
