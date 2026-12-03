@@ -1,0 +1,45 @@
+# Docker applies its own exclusions, independent of .gitignore: keep local state and secrets out of every image layer.
+.git
+.github
+.claude
+.hypothesis
+.ruff_cache
+.pytest_cache
+.mypy_cache
+**/__pycache__
+**/*.pyc
+**/.venv
+**/venv
+
+# Local databases and their journal files
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
+**/*.sqlite3
+**/*.sqlite3-*
+
+# Environment files and key material
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/*.p8
+**/*.keystore
+**/*.jks
+
+# Not needed by the backend image
+node_modules
+apps
+packages
+marketing
+artifacts
+test-results
+tests
+docs
+ml
+*.apk
+.DS_Store
+**/.DS_Store

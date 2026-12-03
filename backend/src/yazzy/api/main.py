@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -264,6 +264,9 @@ def demo_login(
     )
     if not member:
         fail("RUN_BOOTSTRAP_FIRST", 503)
+    if not member.active:
+        # An account claimed this workspace: the shared sign-in no longer opens it.
+        fail("WORKSPACE_CLAIMED", 403)
     token, csrf = new_session(db, member)
     response.set_cookie(
         "yazzy_session",
@@ -407,6 +410,22 @@ def get_vehicle(vehicle_id: str, ctx=Depends(authenticate), db=Depends(get_db, s
     return serialize(vehicle(db, ctx, vehicle_id))
 
 
+def claim_version(db, model, record, expected):
+    """Bump the record's version only if it still is `expected`, in one statement: of two edits that read the same
+    version only one wins and the other gets STALE_VERSION."""
+    won = db.execute(
+        update(model)
+        .where(
+            model.id == record.id, model.tenant_id == record.tenant_id, model.version == expected
+        )
+        .values(version=expected + 1)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if won != 1:
+        fail("STALE_VERSION", 409)
+    record.version = expected + 1
+
+
 @app.patch("/api/v1/vehicles/{vehicle_id}")
 def patch_vehicle(
     vehicle_id: str,
@@ -415,14 +434,15 @@ def patch_vehicle(
     db=Depends(get_db, scope="function"),
 ):
     v = vehicle(db, ctx, vehicle_id, write=True)
-    if data.version != v.version:
-        fail("STALE_VERSION", 409)
     if ctx.business_only and "category" in data.model_fields_set and data.category != "BUSINESS":
         fail("ROLE_ACCESS_DENIED", 403)
+    # An archived (possibly erased) vehicle must not get documents or a car report written back by a stale client.
+    if v.archived and data.model_fields_set & {"documents", "profile"}:
+        fail("VEHICLE_ARCHIVED", 409)
+    claim_version(db, Vehicle, v, data.version)
     for key, val in data.model_dump(exclude_unset=True).items():
         if key != "version":
             setattr(v, key, val)
-    v.version += 1
     audit(db, ctx, "VEHICLE_UPDATED", v.id)
     return serialize(v)
 
@@ -982,7 +1002,8 @@ def patch_work_order(
         fail("STALE_VERSION", 409)
     if w.status in {"COMPLETED", "CANCELLED"} and data.status != w.status:
         fail("TERMINAL_WORK_ORDER", 409)
-    w.status, w.version = data.status, w.version + 1
+    claim_version(db, WorkOrder, w, data.version)
+    w.status = data.status
     audit(db, ctx, "WORK_ORDER_UPDATED", w.id)
     return serialize(w)
 

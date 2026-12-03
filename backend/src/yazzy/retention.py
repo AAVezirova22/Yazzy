@@ -15,12 +15,14 @@ from yazzy.infrastructure.models import (
     FuelEntry,
     Job,
     Maintenance,
+    Membership,
     PendingAction,
     Preference,
     Quote,
     Revision,
     Sample,
     Trip,
+    Vehicle,
     WorkOrder,
 )
 from yazzy.modules.identity.policy import audit, vehicle
@@ -74,12 +76,29 @@ def erase_vehicle(db, ctx, vehicle_id):
     )
     v.name, v.make, v.model, v.capabilities, v.odometer_km = "Erased vehicle", "", "", {}, None
     v.year, v.service_due_at, v.service_due_km = None, None, None
+    # Plate, VIN, inspection and insurance dates, fine summaries and the last parked position live here.
+    v.documents, v.profile = None, None
     audit(db, ctx, "VEHICLE_DATA_ERASED", v.id)
 
 
 def purge(db, tenant_id, now=None):
     now = now or time.time()
-    prefs = list(db.scalars(select(Preference).where(Preference.tenant_id == tenant_id)))
+    # The deletion cutoff is a workspace policy: only its owners' choices count, so one member's personal setting
+    # cannot shorten how long other members' vehicles are kept.
+    owners = set(
+        db.scalars(
+            select(Membership.subject).where(
+                Membership.tenant_id == tenant_id,
+                Membership.active.is_(True),
+                Membership.role.in_(["OWNER", "FLEET_OWNER"]),
+            )
+        )
+    )
+    prefs = [
+        p
+        for p in db.scalars(select(Preference).where(Preference.tenant_id == tenant_id))
+        if p.actor in owners
+    ]
     days = min((p.raw_days for p in prefs), default=30)
     route_days = min((p.route_days for p in prefs), default=90)
     # Never purge while required calculations are outstanding.
@@ -96,7 +115,21 @@ def purge(db, tenant_id, now=None):
     for trip in db.scalars(
         select(Trip).where(Trip.tenant_id == tenant_id, Trip.start_at < now - route_days * 86400)
     ):
-        trip.metrics = {**trip.metrics, "route": [], "routeRetention": "EXPIRED"}
+        events = [
+            {**e, "latitude": None, "longitude": None}
+            for e in trip.metrics.get("drivingEvents") or []
+        ]
+        trip.metrics = {
+            **trip.metrics,
+            "route": [],
+            "routeRetention": "EXPIRED",
+            **({"drivingEvents": events} if events else {}),
+        }
+    # The last parked position kept on a vehicle's car report expires with the routes.
+    for v in db.scalars(select(Vehicle).where(Vehicle.tenant_id == tenant_id)):
+        parked = (v.profile or {}).get("parked")
+        if isinstance(parked, dict) and (parked.get("at") or 0) < now - route_days * 86400:
+            v.profile = {**v.profile, "parked": None}
     return {"deletedSamples": result.rowcount}
 
 

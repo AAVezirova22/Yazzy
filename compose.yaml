@@ -24,7 +24,6 @@ services:
     build:
       context: .
       dockerfile: infrastructure/backend.Dockerfile
-    env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://yazzy_admin:${PG_BOOTSTRAP_PASSWORD}@db:5432/yazzy
     command: [python, scripts/migrate.py]
@@ -35,10 +34,15 @@ services:
     build:
       context: .
       dockerfile: infrastructure/backend.Dockerfile
-    env_file: .env
+    # Only these settings reach the API and workers; the database owner password stays with `db` and `migrate`.
     environment: &runtime
       DATABASE_URL: postgresql+psycopg://yazzy_app:${PG_APP_PASSWORD}@db:5432/yazzy
       REDIS_URL: redis://redis:6379/0
+      SESSION_SECRET: ${SESSION_SECRET:?Run python scripts/configure.py}
+      YAZZY_ENV: ${YAZZY_ENV:-development}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8080}
+      YAZZY_DEMO_ENABLED: ${YAZZY_DEMO_ENABLED:-false}
+      YAZZY_ACCESS_PASSWORD: ${YAZZY_ACCESS_PASSWORD:-}
     command: [uvicorn, yazzy.api.main:app, --host, 0.0.0.0, --port, '8000']
     ports: ['127.0.0.1:8000:8000']
     depends_on:
@@ -48,7 +52,6 @@ services:
     build:
       context: .
       dockerfile: infrastructure/backend.Dockerfile
-    env_file: .env
     environment: *runtime
     command: [python, -m, yazzy.workers.runner]
     depends_on:
@@ -59,7 +62,6 @@ services:
     build:
       context: .
       dockerfile: infrastructure/backend.Dockerfile
-    env_file: .env
     environment: *runtime
     command: [celery, -A, yazzy.workers.runner:celery, worker, --loglevel=INFO, --concurrency=2]
     depends_on:
@@ -78,7 +80,6 @@ services:
     build:
       context: .
       dockerfile: infrastructure/backend.Dockerfile
-    env_file: .env
     command: [python, -m, simulator.runner, --url, 'http://api:8000', --scenario, CITY, --reset, --live]
     volumes: [simulator:/state]
     working_dir: /state

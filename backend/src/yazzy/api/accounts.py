@@ -14,7 +14,7 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import case, select
+from sqlalchemy import case, delete, select
 
 from yazzy.config import settings
 from yazzy.infrastructure.db import get_db
@@ -112,6 +112,23 @@ def shared_session(request: Request, db) -> bool:
     return bool(member and member.tenant_id == SHARED)
 
 
+def retire_shared_access(db, owner: Membership):
+    """Once an account owns the shared workspace, the shared sign-in (and every session it opened) loses access to it,
+    in the same transaction as the claim."""
+    legacy = list(
+        db.scalars(
+            select(Membership).where(
+                Membership.tenant_id == SHARED,
+                Membership.id != owner.id,
+                ~Membership.subject.like("account:%"),
+            )
+        )
+    )
+    for old in legacy:
+        old.active = False
+        db.execute(delete(LoginSession).where(LoginSession.membership_id == old.id))
+
+
 def signed_in(db, account: Account, member: Membership, new: bool) -> dict:
     token, _ = new_session(db, member, lifetime=TOKEN_DAYS * 86400)
     return {"token": token, "account": {"id": account.id, "email": account.email, "name": account.name},
@@ -129,10 +146,12 @@ def register(data: Register, request: Request, db=Depends(get_db, scope="functio
     account = Account(email=email, name=data.name.strip(), password_hash=hash_password(data.password))
     db.add(account)
     db.flush()
+    # Lock the shared workspace first: two simultaneous claims queue here, and the second finds it already taken.
+    shared_org = db.scalar(select(Organisation).where(Organisation.id == SHARED).with_for_update())
     claimed = db.scalar(
         select(Membership).where(Membership.tenant_id == SHARED, Membership.subject.like("account:%")).limit(1)
     )
-    if data.claim and not claimed and db.get(Organisation, SHARED) and shared_session(request, db):
+    if data.claim and not claimed and shared_org and shared_session(request, db):
         tenant = SHARED
     else:
         org = Organisation(name=f"{account.name}'s garage" if account.name else "My garage")
@@ -142,6 +161,8 @@ def register(data: Register, request: Request, db=Depends(get_db, scope="functio
     member = Membership(subject=subject(account), tenant_id=tenant, role="OWNER")
     db.add(member)
     db.flush()
+    if tenant == SHARED:
+        retire_shared_access(db, member)
     return signed_in(db, account, member, new=True)
 
 
