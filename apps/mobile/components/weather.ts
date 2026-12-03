@@ -7,7 +7,7 @@ import {t} from './i18n';
  * carry the car's own last 12 V battery reading as context, never as a prediction that something will fail.
  */
 export type Place={latitude:number;longitude:number};
-export type CarContext={place:Place|null;carName?:string|null;batteryV?:number|null;batteryAt?:number|null};
+export type CarContext={place:Place|null;carName?:string|null;batteryV?:number|null;batteryAt?:number|null;electric?:boolean};
 export type Alert={id:string;day:string;kind:'freeze'|'snow'|'heat'|'storm';title:string;body:string};
 type Day={date:string;min:number;max:number;snow:number;code:number;gusts:number};
 
@@ -46,8 +46,11 @@ const deg=(n:number)=>`${Math.round(n)}°C`;
 export function alertsFor(days:Day[],ctx:CarContext,today=new Date()):Alert[]{
  const iso=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
  const tomorrow=new Date(today.getFullYear(),today.getMonth(),today.getDate()+1),wanted=[iso(today),iso(tomorrow)];
- const battery=ctx.batteryV!=null&&ctx.batteryV<12.4&&ctx.batteryAt&&Date.now()/1000-ctx.batteryAt<14*86400
-  ?' '+t('Your battery last read {v} V with the engine off; a cold start can be harder on it.',{v:ctx.batteryV.toFixed(1)}):'';
+ const weak=ctx.batteryV!=null&&ctx.batteryV<12.4&&ctx.batteryAt&&Date.now()/1000-ctx.batteryAt<14*86400;
+ // An electric car has no engine to crank; the cold costs it range, and a weak 12 V battery can still stop it starting.
+ const battery=ctx.electric
+  ?' '+t("Cold lowers an electric car's range; expect less than usual.")+(weak?' '+t('Its 12 V battery last read {v} V; a weak one can stop the car from starting.',{v:ctx.batteryV!.toFixed(1)}):'')
+  :weak?' '+t('Your battery last read {v} V with the engine off; a cold start can be harder on it.',{v:ctx.batteryV!.toFixed(1)}):'';
  const out:Alert[]=[];
  for(const day of days.filter(d=>wanted.includes(d.date))){
   const when=day.date===wanted[0]?t('Today'):t('Tomorrow');

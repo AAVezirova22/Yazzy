@@ -19,7 +19,7 @@ object ElmDecoder {
   else listOf("ATRV")+listOf("01","31","A6").filter{it in supported}.map{"01$it"}+listOf("03","07")
  fun isReport(command:String)=command in reads||(command.startsWith("01")&&command.length==4&&command.substring(2) in infoPids)
  /** Readings the server accepts. The others are shown live and kept in the car report but never uploaded. */
- val uploaded=setOf("ENGINE_RPM","VEHICLE_SPEED","COOLANT_TEMP","SHORT_FUEL_TRIM","LONG_FUEL_TRIM","INTAKE_PRESSURE","INTAKE_TEMP","MAF","THROTTLE","ENGINE_LOAD","FUEL_LEVEL","MODULE_VOLTAGE","AMBIENT_TEMP","FUEL_RATE")
+ val uploaded=setOf("ENGINE_RPM","VEHICLE_SPEED","COOLANT_TEMP","SHORT_FUEL_TRIM","LONG_FUEL_TRIM","INTAKE_PRESSURE","INTAKE_TEMP","MAF","THROTTLE","ENGINE_LOAD","FUEL_LEVEL","MODULE_VOLTAGE","AMBIENT_TEMP","FUEL_RATE","HYBRID_BATTERY")
  fun supported(reply:String,command:String):Set<String>{val base=command.takeLast(2).toIntOrNull(16)?:return emptySet();return reply.lines().flatMap{val line=it.replace(" ","").uppercase();if(line.startsWith("41"+command.takeLast(2))&&line.length>=12){val mask=line.substring(4,12).toLongOrNull(16)?:0;(0..31).filter{n->mask and (1L shl (31-n))!=0L}.map{n->"%02X".format(base+n+1)}}else emptyList()}.toSet()}
  fun decode(reply:String,command:String):List<Triple<String,Double,String>> {
   if(!allowed(command)||!command.startsWith("01"))return emptyList()

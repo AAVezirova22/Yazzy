@@ -111,6 +111,7 @@ const TripRow=memo(function TripRow({trip:d,onOpen}:{trip:any;onOpen:(t:any)=>vo
      <Text style={s.meta}>{minutes(d.metrics.durationSeconds||0)}</Text>
      {litres!=null?<Text style={s.meta}>{estimated?'≈ ':''}{fmt(litres,2)} L</Text>:null}
      {rate!=null?<Text style={s.meta}>{fmt(rate)} L/100</Text>:null}
+     {d.metrics.batteryUsedPct!=null?<Text style={s.meta}>{t('{n}% battery',{n:fmt(d.metrics.batteryUsedPct,0)})}</Text>:null}
      {cost?<Text style={s.meta}>{cost}</Text>:null}
     </View>
     {events.length?<View style={{marginTop:8}}><Chip tone={braking?'red':'amber'} label={tp(events.length,'{n} hard event','{n} hard events')}/></View>:null}

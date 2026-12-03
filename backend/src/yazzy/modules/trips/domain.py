@@ -3,6 +3,7 @@
 import math
 from bisect import bisect_right
 from dataclasses import dataclass
+from statistics import median
 from typing import Any
 
 CALCULATION_VERSION = "trip-fuel-v2"
@@ -168,6 +169,20 @@ def efficiency(fuel, fuel_time, distance, dist_time, duration):
     return 100 * (fuel / fuel_time) / (distance / dist_time)
 
 
+def battery_use(charge):
+    """Traction battery charge at the start and end of a trip (median of the first and last three
+    readings, so one odd value does not count). Used is negative when the battery gained charge."""
+    if len(charge) < 2:
+        return {"batteryStartPct": None, "batteryEndPct": None, "batteryUsedPct": None}
+    first = median(v for _, v in charge[:3])
+    last = median(v for _, v in charge[-3:])
+    return {
+        "batteryStartPct": round(first, 1),
+        "batteryEndPct": round(last, 1),
+        "batteryUsedPct": round(first - last, 1),
+    }
+
+
 def metrics(observations, start, end, capabilities=None, fuel_type=None):
     capabilities = capabilities or {}
     duration = max(0, end - start)
@@ -243,7 +258,11 @@ def metrics(observations, start, end, capabilities=None, fuel_type=None):
             elif rpm == 0:
                 engine_off += seconds
     ratio = efficiency(fuel, fuel_time, distance, dist_time, duration)
+    battery = battery_use(
+        [(t, v) for t, v in series(observations, "HYBRID_BATTERY") if start <= t <= end]
+    )
     return {
+        **battery,
         "distanceKm": distance,
         "distanceMethod": method,
         "distanceCoverage": min(1, dist_time / duration) if duration else 0,

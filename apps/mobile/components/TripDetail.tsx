@@ -136,9 +136,15 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
     <View style={s.heroStats}>
      <HeroStat label={t('Duration')} value={minutes(m.durationSeconds||0)}/>
      <View style={s.heroDivider}/>
-     <HeroStat label={t(estimated?'Fuel (est.)':'Fuel')} value={litres!=null?`${estimated?'≈ ':''}${t('{n} L',{n:num(litres,2)})}`:t('n/a')}/>
-     <View style={s.heroDivider}/>
-     <HeroStat label={t('Per 100 km')} value={rate!=null?t('{n} L',{n:num(rate)}):'—'}/>
+     {m.batteryUsedPct!=null&&litres==null?<>
+      <HeroStat label={t('Battery used')} value={`${num(m.batteryUsedPct,0)}%`}/>
+      <View style={s.heroDivider}/>
+      <HeroStat label={t('Battery left')} value={`${num(m.batteryEndPct,0)}%`}/>
+     </>:<>
+      <HeroStat label={t(estimated?'Fuel (est.)':'Fuel')} value={litres!=null?`${estimated?'≈ ':''}${t('{n} L',{n:num(litres,2)})}`:t('n/a')}/>
+      <View style={s.heroDivider}/>
+      <HeroStat label={t('Per 100 km')} value={rate!=null?t('{n} L',{n:num(rate)}):'—'}/>
+     </>}
     </View>
     <View style={[ui.row,{gap:8,marginTop:16,flexWrap:'wrap'}]}>
      {stationary?<Chip icon="pause" label={t('Stationary')}/>:events.length?<Chip dot={braking?c.red:c.amber} label={eventChip}/>:<Chip dot={c.green} label={t('Smooth drive')}/>}
@@ -166,7 +172,8 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
     <Tile style={s.half} icon="speedometer-outline" label={t('Top speed')} value={topSpeed!=null?num(topSpeed,0):'—'} unit={topSpeed!=null?t('km/h'):undefined} onPress={showTop}/>
     <Tile style={s.half} icon="time-outline" label={t('Moving')} value={minutes(m.movingSeconds||0)}/>
     <Tile style={s.half} icon="hourglass-outline" label={t('Idling')} value={minutes(m.idleEngineSeconds||0)} caption={t('Engine on, standing')}/>
-    <Tile style={s.half} icon="leaf-outline" tone="green" label={t('Per 100 km')} value={num(rate)} unit={rate!=null?t('L'):undefined} caption={estimated?fuelSourceLabel(source)??undefined:undefined}/>
+    {m.batteryUsedPct!=null?<Tile style={s.half} icon="flash-outline" tone="green" label={t('Battery used')} value={num(m.batteryUsedPct,0)} unit="%" caption={`${num(m.batteryStartPct,0)}% → ${num(m.batteryEndPct,0)}%`}/>
+    :<Tile style={s.half} icon="leaf-outline" tone="green" label={t('Per 100 km')} value={num(rate)} unit={rate!=null?t('L'):undefined} caption={estimated?fuelSourceLabel(source)??undefined:undefined}/>}
    </View>
    {!fuel&&source==='UNAVAILABLE'&&<Text style={[ui.caption,{marginBottom:14}]}>{t('Fuel unavailable: this car reports neither its fuel rate nor, for a petrol engine, its air flow and fuel trims, so nothing is estimated.')}</Text>}
 

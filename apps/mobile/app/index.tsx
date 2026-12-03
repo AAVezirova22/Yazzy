@@ -376,7 +376,7 @@ export default function App(){
   void(async()=>{
    const fix=spot||await Recorder.lastLocation().catch(()=>null);
    const place=fix?{latitude:fix.latitude,longitude:fix.longitude}:(await loadWeather()).context?.place||null;
-   await saveWeather({context:{place,carName:vehicles.find(v=>v.id===selected)?.name||null,batteryV:report?.batteryVoltage??null,batteryAt:report?.readAt??null}});
+   await saveWeather({context:{place,carName:vehicles.find(v=>v.id===selected)?.name||null,batteryV:report?.batteryVoltage??null,batteryAt:report?.readAt??null,electric:detect(report).kind==='ELECTRIC'}});
    await ensureWeatherAlerts();
    void askBackgroundLocation().catch(()=>{});
    const [alerts,saved]=await Promise.all([checkWeather().catch(()=>[] as WeatherAlert[]),loadWeather()]);
@@ -386,7 +386,10 @@ export default function App(){
  },[mode,selected,spot?.latitude,spot?.longitude,report?.batteryVoltage]);
  const dismissWeather=useCallback((id:string)=>{setWeather(w=>w.filter(a=>a.id!==id));void loadWeather().then(s=>saveWeather({dismissed:[...s.dismissed,id]}));},[]);
  const carInfo=useMemo(()=>{const type=detect(report);return {label:type.label,kind:type.kind,mil:report?.mil,codes:(report?.stored||[]).length,read:!!report?.readAt,hasVin:!!report?.vin,maker:makerFromVin(report?.vin),
-  vin:report?.vin||null,odometerKm:report?.signals?.ODOMETER??report?.odometerKm??null,fuelPct:report?.signals?.FUEL_LEVEL??null,readingsAt:report?.signalsAt??report?.readAt??null};},[report,lang]);
+  vin:report?.vin||null,odometerKm:report?.signals?.ODOMETER??report?.odometerKm??null,fuelPct:report?.signals?.FUEL_LEVEL??null,readingsAt:report?.signalsAt??report?.readAt??null,
+  batteryPct:report?.signals?.HYBRID_BATTERY??null,
+  // The car answered which readings it shares, and speed is not one of them: no trips can be recorded.
+  noSpeed:!!report?.readAt&&!!report?.supported?.length&&!report.supported.includes('0D')};},[report,lang]);
 
  const live=snapshot.recording&&snapshot.connected,speed=snapshot.signals.VEHICLE_SPEED;
  const recorder=useMemo(()=>({label:live?t('Recording')+(speed!=null?' · '+t('{n} km/h',{n:speed}):''):t(snapshot.recording?'Waiting for your car':'Not recording'),live,recording:snapshot.recording}),[live,speed,snapshot.recording,lang]);

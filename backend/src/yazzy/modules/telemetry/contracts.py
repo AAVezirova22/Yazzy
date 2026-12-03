@@ -42,6 +42,8 @@ SIGNALS = {
     "MODULE_VOLTAGE": ("V", 0, 60),
     "ADAPTER_VOLTAGE": ("V", 0, 60),
     "FUEL_LEVEL": ("%", 0, 100),
+    # Traction battery charge of a hybrid or electric car (OBD PID 5B).
+    "HYBRID_BATTERY": ("%", 0, 100),
     "IGNITION": ("bool", 0, 1),
     "USER_STOP": ("bool", 0, 1),
     "GAP": ("s", 0, 86400),

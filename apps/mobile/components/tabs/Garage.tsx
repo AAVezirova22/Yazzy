@@ -22,7 +22,7 @@ import {tripFuelCost,tripFuelReadout} from '../fuel';
 
 type Props={vehicle:any;car:Car|null;refreshing:boolean;busy:boolean;offline:string;recorder:{label:string;live:boolean;recording:boolean};padBottom:number;
  onRefresh:()=>void;onSwitch:()=>void;onAddVehicle:()=>void;onGo:(view:string)=>void;onOpenTrip:(t:any)=>void;onOpenFuel:()=>void;
- carInfo:{label:string;kind:Kind|null;mil?:boolean;codes:number;read:boolean;hasVin:boolean;maker?:string|null;vin?:string|null;odometerKm?:number|null;fuelPct?:number|null;readingsAt?:number|null};onOpenCar:()=>void;vinModel?:VinModel|null;onSetYear:()=>void;onEnterVin:()=>void;onPickModel:()=>void;onLook:()=>void;weather:WeatherAlert[];onDismissWeather:(id:string)=>void;driver:boolean};
+ carInfo:{label:string;kind:Kind|null;mil?:boolean;codes:number;read:boolean;hasVin:boolean;maker?:string|null;vin?:string|null;odometerKm?:number|null;fuelPct?:number|null;readingsAt?:number|null;batteryPct?:number|null;noSpeed?:boolean};onOpenCar:()=>void;vinModel?:VinModel|null;onSetYear:()=>void;onEnterVin:()=>void;onPickModel:()=>void;onLook:()=>void;weather:WeatherAlert[];onDismissWeather:(id:string)=>void;driver:boolean};
 
 /**
  * Home. A realistic, illustrative car sits on a light studio wash with square quick actions; as you scroll, the
@@ -35,6 +35,8 @@ export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offl
  const lastTrip=latest(car?.trips,'startAt'),lastService=latest(car?.service,'observedAt'),findingCount=car?.findings?.length??0;
  const tripFuel=tripFuelReadout(lastTrip?.metrics,lastTrip?.fuelEstimate),tripCost=tripFuelCost(lastTrip?.fuelEstimate);
  const week=useMemo(()=>lastWeek(car?.trips),[car?.trips]),weekKm=week.reduce((a,b)=>a+b,0),fuel=car?.fuel;
+ // An electric car has a battery, not a tank, and none of the engine checks apply.
+ const electric=carInfo.kind==='ELECTRIC';
  const smooth=useMemo(()=>smoothDriving(car?.trips),[car?.trips]);
  const scrollY=useSharedValue(0);
  const onScroll=useAnimatedScrollHandler(e=>{scrollY.set(e.contentOffset.y);});
@@ -66,7 +68,7 @@ export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offl
     </PressableScale>
    </Animated.View>:<View style={{height:24}}/>}
    <Text style={s.line}>{vehicle?(carLine(vehicle)||carInfo.maker||vehicle.name||''):t(driver?'No business vehicles are assigned to you yet.':'Add your first vehicle to begin')}</Text>
-   {vehicle?<CarReadings odometerKm={carInfo.odometerKm??vehicle.odometerKm??null} fuelPct={carInfo.fuelPct??null} avgUse={fuel?.litresPer100Km??null} at={carInfo.readingsAt??null} vin={carInfo.vin??null}/>:null}
+   {vehicle?<CarReadings odometerKm={carInfo.odometerKm??vehicle.odometerKm??null} fuelPct={carInfo.fuelPct??null} avgUse={electric?null:fuel?.litresPer100Km??null} batteryPct={electric?carInfo.batteryPct??null:null} at={carInfo.readingsAt??null} vin={carInfo.vin??null}/>:null}
    {vehicle&&vinModel?.needsYear&&vinModel.years?.length?<PressableScale accessibilityRole="button" onPress={onSetYear} style={{alignSelf:'flex-start',minHeight:40,justifyContent:'center'}}>
     <Chip icon="calendar-outline" tone="blue" label={t('Set the model year to show your {model}',{model:vinModel.model})}/>
    </PressableScale>:null}
@@ -91,6 +93,7 @@ export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offl
    {offline?<Notice icon="cloud-offline-outline" tone="warn">{offline} Showing what was saved on this phone.</Notice>:null}
    <Updater/>
    <PowerSavingNotice/>
+   {carInfo.noSpeed?<Notice icon="speedometer-outline" tone="warn">{t('This car does not share its speed over standard OBD, so Yazzy cannot record trips. Faults, battery and the other readings still work.')}</Notice>:null}
    {weather.slice(0,2).map(a=><View key={a.id} style={s.weather}>
     <Icon name={a.kind==='heat'?'sunny':a.kind==='storm'?'thunderstorm':'snow'} size={18} color={a.kind==='heat'?c.amber:c.blue}/>
     <View style={{flex:1}}><Text style={s.weatherTitle}>{a.title}</Text><Text style={s.weatherBody}>{a.body}</Text></View>
@@ -107,8 +110,9 @@ export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offl
       <WeekBars values={week} height={52}/>
      </Tile>
      <View style={{flex:1,gap:12}}>
-      <Tile icon="water" label={t('Fuel')} value={fuel?.litresPer100Km!=null?fmt(fuel.litresPer100Km):fmt(fuel?.fuelLitres)} unit={fuel?.litresPer100Km!=null?t('L/100'):t('L')} caption={fuel?.litresPer100Km!=null?t('Average use'):t('Used on trips')} onPress={onOpenFuel}/>
-      <Tile icon="pulse" tone={car?.findings?findingCount?'amber':'green':'blue'} label={t('Health')} value={!car?.findings?'—':findingCount?String(findingCount):t('All clear')} unit={findingCount?t('to review'):undefined} caption={findingCount?t('Evidence-backed'):t('No findings')} onPress={()=>onGo('Health')}/>
+      {electric?<Tile icon="flash" tone={carInfo.batteryPct!=null&&carInfo.batteryPct<20?'amber':'blue'} label={t('Battery')} value={carInfo.batteryPct!=null?fmt(carInfo.batteryPct,0):'—'} unit={carInfo.batteryPct!=null?'%':undefined} caption={carInfo.batteryPct!=null?t('Battery charge'):t('Not shared by this car')} onPress={onOpenCar}/>
+      :<Tile icon="water" label={t('Fuel')} value={fuel?.litresPer100Km!=null?fmt(fuel.litresPer100Km):fmt(fuel?.fuelLitres)} unit={fuel?.litresPer100Km!=null?t('L/100'):t('L')} caption={fuel?.litresPer100Km!=null?t('Average use'):t('Used on trips')} onPress={onOpenFuel}/>}
+      {electric?<Tile icon="pulse" label={t('Health')} value="—" caption={t('Not checked for electric cars')} onPress={()=>onGo('Health')}/>:<Tile icon="pulse" tone={car?.findings?findingCount?'amber':'green':'blue'} label={t('Health')} value={!car?.findings?'—':findingCount?String(findingCount):t('All clear')} unit={findingCount?t('to review'):undefined} caption={findingCount?t('Evidence-backed'):t('No findings')} onPress={()=>onGo('Health')}/>}
      </View>
     </View>
 
@@ -155,12 +159,12 @@ export const GarageTab=memo(function GarageTab({vehicle,car,refreshing,busy,offl
  * One quiet line under the car: mileage, fuel (the average use when the car does not report a fuel level, as many
  * Toyota hybrids do not) and the VIN's last digits, which a tap copies whole.
  */
-function CarReadings({odometerKm,fuelPct,avgUse,vin}:{odometerKm:number|null;fuelPct:number|null;avgUse:number|null;at?:number|null;vin:string|null}){
+function CarReadings({odometerKm,fuelPct,avgUse,batteryPct,vin}:{odometerKm:number|null;fuelPct:number|null;avgUse:number|null;batteryPct?:number|null;at?:number|null;vin:string|null}){
  const [copied,setCopied]=useState(false);
  const copy=async()=>{if(!vin)return;await Clipboard.setStringAsync(vin);haptic.snap();setCopied(true);setTimeout(()=>setCopied(false),1800);};
  const parts=[
   odometerKm!=null?Math.round(odometerKm).toLocaleString(locale())+' '+t('km'):null,
-  fuelPct!=null?t('Fuel')+' '+Math.round(fuelPct)+'%':avgUse!=null?fmt(avgUse)+' '+t('L/100'):null,
+  batteryPct!=null?t('Battery')+' '+Math.round(batteryPct)+'%':fuelPct!=null?t('Fuel')+' '+Math.round(fuelPct)+'%':avgUse!=null?fmt(avgUse)+' '+t('L/100'):null,
  ].filter(Boolean) as string[];
  if(!parts.length&&!vin)return null;
  return <View style={s.readings}>

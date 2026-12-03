@@ -248,3 +248,10 @@ def test_network_fixes_fill_the_route_while_gps_is_off():
         O(10, "GPS", {**gps, "longitude": 27.464, "source": "gps"}),
     ]
     assert len(metrics(obs, 0, 10)["route"]) == 3
+
+
+def test_electric_car_battery_used_on_a_trip():
+    obs = [O(t, "HYBRID_BATTERY", v) for t, v in [(0, 80), (1, 80), (2, 79), (8, 71), (9, 70), (10, 70)]]
+    m = metrics(obs, 0, 10)
+    assert (m["batteryStartPct"], m["batteryEndPct"], m["batteryUsedPct"]) == (80, 70, 10)
+    assert metrics([], 0, 10)["batteryUsedPct"] is None

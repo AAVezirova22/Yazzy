@@ -1098,6 +1098,14 @@ export const RU:Record<string,string>={
  "Tap the route to see your speed there":"Нажмите на маршрут, чтобы увидеть скорость в этом месте",
  "Speed at {time}":"Скорость в {time}",
  "No speed reading at {time}":"Нет данных о скорости в {time}",
+ "Not shared by this car":"Машина не передаёт",
+ "Not checked for electric cars":"Не проверяется у электромобилей",
+ "This car does not share its speed over standard OBD, so Yazzy cannot record trips. Faults, battery and the other readings still work.":"Эта машина не передаёт скорость по стандартному OBD, поэтому Yazzy не может записывать поездки. Ошибки, батарея и другие показания работают.",
+ "{n}% battery":"{n}% батареи",
+ "Battery used":"Израсходовано батареи",
+ "Battery left":"Осталось батареи",
+ "Cold lowers an electric car's range; expect less than usual.":"Холод уменьшает запас хода электромобиля; ожидайте меньше обычного.",
+ "Its 12 V battery last read {v} V; a weak one can stop the car from starting.":"Его 12-вольтовый аккумулятор последний раз показал {v} V; слабый аккумулятор может не дать машине завестись.",
 };
 
 /** Counted texts: [one (1, 21…), few (2–4, 22…), many (5–20, 0…)]. */

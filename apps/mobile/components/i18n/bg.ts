@@ -1098,6 +1098,14 @@ export const BG:Record<string,string>={
  "Tap the route to see your speed there":"Докоснете маршрута, за да видите скоростта си там",
  "Speed at {time}":"Скорост в {time}",
  "No speed reading at {time}":"Няма отчетена скорост в {time}",
+ "Not shared by this car":"Колата не го споделя",
+ "Not checked for electric cars":"Не се проверява при електромобили",
+ "This car does not share its speed over standard OBD, so Yazzy cannot record trips. Faults, battery and the other readings still work.":"Тази кола не споделя скоростта си през стандартния OBD, затова Yazzy не може да записва пътувания. Грешките, батерията и другите показания работят.",
+ "{n}% battery":"{n}% батерия",
+ "Battery used":"Изразходвана батерия",
+ "Battery left":"Оставаща батерия",
+ "Cold lowers an electric car's range; expect less than usual.":"Студът намалява пробега на електромобила; очаквайте по-малко от обикновено.",
+ "Its 12 V battery last read {v} V; a weak one can stop the car from starting.":"12-волтовият му акумулатор последно показа {v} V; слаб акумулатор може да попречи на колата да тръгне.",
 };
 
 /** Counted texts: [one, other]. */

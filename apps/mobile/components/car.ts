@@ -33,7 +33,7 @@ export const kindIcon=(k:Kind|null)=>KINDS.find(x=>x[0]===k)?.[2]||'help-circle'
 const FUEL:Record<number,[Kind|null,string]>={
  1:['PETROL','Petrol'],2:['PETROL','Methanol'],3:['PETROL','Ethanol'],4:['DIESEL','Diesel'],5:['LPG','LPG'],6:[null,'CNG'],7:['LPG','Propane'],8:['ELECTRIC','Electric'],
  9:['PETROL','Bi-fuel, running on petrol'],10:['PETROL','Bi-fuel, running on methanol'],11:['PETROL','Bi-fuel, running on ethanol'],12:['LPG','Bi-fuel, running on LPG'],
- 13:[null,'Bi-fuel, running on CNG'],14:['LPG','Bi-fuel, running on propane'],15:['ELECTRIC','Bi-fuel, running on electricity'],16:['HYBRID','Bi-fuel, electric and combustion engine'],
+ 13:[null,'Bi-fuel, running on CNG'],14:['LPG','Bi-fuel, running on propane'],15:['HYBRID','Bi-fuel, running on electricity'],16:['HYBRID','Bi-fuel, electric and combustion engine'],
  17:['HYBRID','Hybrid, petrol'],18:['HYBRID','Hybrid, ethanol'],19:['HYBRID','Hybrid, diesel'],20:['HYBRID','Hybrid, electric'],21:['HYBRID','Hybrid, electric and combustion engine'],22:['HYBRID','Hybrid, regenerative'],23:['DIESEL','Bi-fuel, running on diesel'],
 };
 const HYBRID_ECU=/^(HPCM|BECM|HCU|HVECU)\b|hybrid/i;
