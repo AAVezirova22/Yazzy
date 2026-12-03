@@ -1143,6 +1143,14 @@ export const RU:Record<string,string>={
  "{n} blocks":"Блоков: {n}",
  "Weakest: number {n}":"Самая слабая: номер {n}",
  "Read from the hybrid control unit {when}. Health is a guide from cell balance, temperatures and fault codes, not a dealer test.":"Считано с гибридного блока {when}. Состояние — ориентир по балансу ячеек, температурам и кодам неисправностей, а не тест у дилера.",
+ "Battery power":"Мощность батареи",
+ "Voltage times current, as the car reports them":"Напряжение на ток, как их сообщает машина",
+ "Electric motor":"Электромотор",
+ "Torque {n} Nm":"Крутящий момент {n} Нм",
+ "Inverters":"Инверторы",
+ "Motor · generator":"Мотор · генератор",
+ "Battery cooling fan":"Вентилятор батареи",
+ "Air conditioning":"Кондиционер",
 };
 
 /** Counted texts: [one (1, 21…), few (2–4, 22…), many (5–20, 0…)]. */

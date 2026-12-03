@@ -80,6 +80,13 @@ class ElmDecoderTest {
   assertEquals(48,numbers(c,"cells").size);assertEquals(3.65,numbers(c,"cells").last(),0.001)
   assertEquals(listOf(0.05,0.05),numbers(c,"cellsSpreads").map{Math.round(it*1000)/1000.0})
  }
+ @Test fun toyotaHybridMotorInverterFanAndAirConditioning(){
+  // Motor speed 0x8000+2500 = 2500 rpm; torque bytes 6-7 = 0x8320 = 33568 -> 33568/8-4096 = 100 Nm; inverters 0x50-40 = 40 C; fan 0x28/2 = 20 %; A/C 0x14/20 = 1 kW
+  val o=hv("2210A1" to "62 10 A1 89 C4 00 00 00 00 83 20\r","2210A4" to "62 10 A4 50\r","2210A5" to "62 10 A5 5A 50 60\r","221802" to "62 18 02 00 00 28\r","22106E" to "62 10 6E 14\r")
+  assertEquals(2500.0,o.getDouble("motorRpm"),0.5);assertEquals(100.0,o.getDouble("motorTorque"),0.5)
+  assertEquals(40.0,o.getDouble("genInverterTemp"),0.5);assertEquals(50.0,o.getDouble("motorInverterTemp"),0.5)
+  assertEquals(20.0,o.getDouble("fan"),0.5);assertEquals(1.0,o.getDouble("acKw"),0.01)
+ }
  @Test fun toyotaHybridUnitOlderLayout(){
   val o=hv("2181" to "61 81"+" 30 A5".repeat(9)+" 2F AF 00 00 05 ED\r","2187" to "61 87 46 06 4B 07 4D 07 4C 07\r","2198" to "61 98 84 CE\r")
   val blocks=numbers(o,"blocks");assertEquals(10,blocks.size);assertEquals(14.9,blocks.last(),0.01)

@@ -72,13 +72,18 @@ export function CarReport({vehicle,report,live,car,onClose,onSetKind,onPickYear,
 
     {kind==='HYBRID'||kind==='ELECTRIC'?<Card title={kind==='HYBRID'?t('Hybrid system'):t('Battery')}>
      {hv!=null?<>
-      <View style={[ui.row,{justifyContent:'space-between',alignItems:'flex-end'}]}><Text style={s_.big}>{fmt(hv,0)}<Text style={ui.unit}> %</Text></Text><Text style={ui.caption}>{kind==='HYBRID'?t('Hybrid battery charge'):t('Battery charge')}</Text></View>
+      <View style={[ui.row,{justifyContent:'space-between',alignItems:'flex-end'}]}><View style={{flexDirection:'row',alignItems:'baseline',gap:3}}><Text style={s_.big}>{fmt(hv,0)}</Text><Text style={s_.bigUnit}>%</Text></View><Text style={ui.caption}>{kind==='HYBRID'?t('Hybrid battery charge'):t('Battery charge')}</Text></View>
       <View style={s_.track}><View style={[s_.fill,{width:`${Math.max(2,Math.min(100,hv))}%`,backgroundColor:hv<20?c.amber:c.green}]}/></View>
      </>:<Text style={ui.body}>{report?.readAt?t("This car does not share its traction battery charge over standard OBD (PID 5B). Many hybrids keep it to the manufacturer's own diagnostics."):t('Shown after the first reading.')}</Text>}
      {health?<Row label={t('Battery health')} value={health.text} note={health.note} tone={health.tone??undefined}/>:null}
      {pack?.socMin!=null&&pack.socMax!=null?<Row label={t('Charge window')} value={`${fmt(pack.socMin,0)}–${fmt(pack.socMax,0)} %`} note={t('The range the car keeps the battery in')}/>:null}
      {pack?.voltage!=null?<Row label={t('Battery voltage')} value={`${fmt(pack.voltage,1)} V`}/>:null}
      {pack?.current!=null?<Row label={t('Battery current')} value={`${fmt(pack.current,1)} A`}/>:null}
+     {pack?.voltage!=null&&pack.current!=null&&Math.abs(pack.current)>=0.5?<Row label={t('Battery power')} value={`${fmt(Math.abs(pack.voltage*pack.current)/1000,1)} kW`} note={t('Voltage times current, as the car reports them')}/>:null}
+     {pack?.motorRpm!=null?<Row label={t('Electric motor')} value={`${fmt(pack.motorRpm,0)} ${t('rpm')}`} note={pack.motorTorque!=null?t('Torque {n} Nm',{n:fmt(pack.motorTorque,0)}):undefined}/>:null}
+     {pack?.motorInverterTemp!=null||pack?.genInverterTemp!=null?<Row label={t('Inverters')} value={[pack.motorInverterTemp!=null?`${fmt(pack.motorInverterTemp,0)} °C`:null,pack.genInverterTemp!=null?`${fmt(pack.genInverterTemp,0)} °C`:null].filter(Boolean).join(' · ')} note={t('Motor · generator')}/>:null}
+     {pack?.fan!=null?<Row label={t('Battery cooling fan')} value={pack.fan>0?`${fmt(pack.fan,0)} %`:t('Off')}/>:null}
+     {pack?.acKw!=null?<Row label={t('Air conditioning')} value={`${fmt(pack.acKw,1)} kW`}/>:null}
      {pack?.tempMax!=null?<Row label={t('Battery temperature')} value={pack.tempMin!=null&&pack.tempMin!==pack.tempMax?`${fmt(pack.tempMin,0)}–${fmt(pack.tempMax,0)} °C`:`${fmt(pack.tempMax,0)} °C`} note={pack.intakeTemp!=null?t('Cooling air {n} °C',{n:fmt(pack.intakeTemp,0)}):undefined}/>:null}
      {parts&&parts.length?<Balance values={parts} cells={!!pack?.cells?.length}/>:null}
      {kind==='HYBRID'&&s.ENGINE_RPM!=null?<Row label={t('Petrol engine')} value={s.ENGINE_RPM>0?t('Running · {rpm} rpm',{rpm:fmt(s.ENGINE_RPM,0)}):t('Off (electric or stopped)')}/>:null}
@@ -185,7 +190,8 @@ const s_=StyleSheet.create({
  chip:{flexDirection:'row',alignItems:'center',gap:6,borderRadius:radius.pill,paddingVertical:8,paddingHorizontal:12,backgroundColor:c.blue50},
  chipOn:{backgroundColor:c.blue},
  chipText:{fontFamily:F[700],fontSize:13,color:c.blue},
- big:{fontFamily:F[500],fontSize:36,color:c.ink,letterSpacing:-1,fontVariant:['tabular-nums']},
+ bigUnit:{fontFamily:F[600],fontSize:16,lineHeight:22,color:c.muted},
+ big:{fontFamily:F[500],fontSize:36,lineHeight:44,color:c.ink,letterSpacing:-1,fontVariant:['tabular-nums']},
  track:{height:12,borderRadius:6,backgroundColor:c.track,overflow:'hidden',marginTop:10,marginBottom:6},
  fill:{height:'100%',borderRadius:6},
  row:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start',gap:16,paddingVertical:9,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:c.line},

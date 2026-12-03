@@ -1143,6 +1143,14 @@ export const BG:Record<string,string>={
  "{n} blocks":"{n} блока",
  "Weakest: number {n}":"Най-слаба: номер {n}",
  "Read from the hybrid control unit {when}. Health is a guide from cell balance, temperatures and fault codes, not a dealer test.":"Прочетено от хибридния блок {when}. Състоянието е ориентир по баланса на клетките, температурите и кодовете за грешки, а не сервизен тест.",
+ "Battery power":"Мощност на батерията",
+ "Voltage times current, as the car reports them":"Напрежение по ток, както ги отчита колата",
+ "Electric motor":"Електромотор",
+ "Torque {n} Nm":"Въртящ момент {n} Nm",
+ "Inverters":"Инвертори",
+ "Motor · generator":"Мотор · генератор",
+ "Battery cooling fan":"Вентилатор на батерията",
+ "Air conditioning":"Климатик",
 };
 
 /** Counted texts: [one, other]. */

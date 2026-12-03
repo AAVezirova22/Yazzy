@@ -18,7 +18,7 @@ object ElmDecoder {
   * is not there answers NO DATA. The block always ends by putting the adapter back on the standard broadcast address.
   */
  val hybridEnd=listOf("ATAR","ATSH7DF")
- val hybridReads=listOf("ATSH7D2","ATCRA7DA","221F5B","221F9A","22106C","221829","22182A","ATSH747","ATCRA74F","22182E",
+ val hybridReads=listOf("ATSH7D2","ATCRA7DA","221F5B","221F9A","22106C","221829","22182A","2210A1","2210A4","2210A5","221802","22106E","ATSH747","ATCRA74F","22182E",
   "ATSH7E2","ATCRA7EA","2181","2187","2198")+hybridEnd
  private val toyotaWmi=listOf("JT","SB1","VNK","NMT","2T","4T","5T","MR0")
  /** Only a Toyota or Lexus (by VIN) on 11-bit CAN is asked: other makes use those addresses for other units. */
@@ -164,6 +164,12 @@ object ElmDecoder {
    "22106C"->{put("socMax",d.getOrNull(1)?.let{it/2.0},1.0..100.0);put("socMin",d.getOrNull(2)?.let{it/2.0},0.0..99.0)}
    "221829"->put("tempMax",d.getOrNull(0)?.let{it-50.0},-40.0..90.0,0)
    "22182A"->put("tempMin",d.getOrNull(0)?.let{it-50.0},-40.0..90.0,0)
+   // Newer units (OBDb Toyota-Yaris signal set): the electric motor, the inverters, the battery fan and the A/C.
+   "2210A1"->{put("motorRpm",u16(0)?.let{it-32768.0},-20000.0..20000.0,0);put("motorTorque",u16(6)?.let{it/8.0-4096.0},-1000.0..1000.0,0)}
+   "2210A4"->put("genInverterTemp",d.getOrNull(0)?.let{it-40.0},-40.0..170.0,0)
+   "2210A5"->put("motorInverterTemp",d.getOrNull(0)?.let{it-40.0},-40.0..170.0,0)
+   "221802"->put("fan",d.getOrNull(2)?.let{it/2.0},0.0..100.0,0)
+   "22106E"->put("acKw",d.getOrNull(0)?.let{it/20.0},0.0..12.8,2)
    "22182E"->{
     // Lithium cells sit near 3.7 V and NiMH cells near 1.2 V; unused slots read zero.
     val cells=(0 until d.size/2).mapNotNull{u16(it*2)?.let{v->v*5.0/65535}}.filter{it in 0.8..4.6}

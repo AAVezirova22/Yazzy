@@ -27,6 +27,8 @@ export type CarProfile={
 };
 export type HybridBattery={
  at?:number;soc?:number;voltage?:number;current?:number;socMin?:number;socMax?:number;tempMin?:number;tempMax?:number;intakeTemp?:number;
+ /** Newer Toyota hybrid units: the electric motor, the inverters, the battery fan (percent) and the A/C (kW). */
+ motorRpm?:number;motorTorque?:number;motorInverterTemp?:number;genInverterTemp?:number;fan?:number;acKw?:number;
  /** Cell voltages (newer lithium or NiMH packs) or block voltages (older NiMH packs), and the spread of each recent reading. */
  cells?:number[];cellsSpreads?:number[];blocks?:number[];blocksSpreads?:number[];
 };
