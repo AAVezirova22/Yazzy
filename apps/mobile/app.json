@@ -6,6 +6,7 @@
   "version": "0.1.0",
   "orientation": "portrait",
   "userInterfaceStyle": "light",
+ "icon": "./assets/images/icon.png",
   "newArchEnabled": true,
   "ios": {
    "bundleIdentifier": "com.yazzy.vehicle",
@@ -22,6 +23,11 @@
   },
   "android": {
    "package": "com.yazzy.vehicle",
+   "adaptiveIcon": {
+    "foregroundImage": "./assets/images/adaptive-icon.png",
+    "monochromeImage": "./assets/images/adaptive-icon-mono.png",
+    "backgroundColor": "#FFFFFF"
+   },
    "permissions": [
     "BLUETOOTH_SCAN",
     "BLUETOOTH_CONNECT",
