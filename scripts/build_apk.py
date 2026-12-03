@@ -36,6 +36,10 @@ ABIS = "armeabi-v7a,arm64-v8a"
 # The GitHub release that holds the APK. Its tag is only a fixed shelf, not a source version.
 RELEASE_TAG = "android"
 MANIFEST = "yazzy-android.json"
+# Variables that look like credentials are kept out of the build subprocesses.
+# The one credential the build itself needs: the Maps client key compiled into the app (restrict it in Google Cloud).
+BUILD_SECRETS = {"GOOGLE_MAPS_API_KEY"}
+CREDENTIAL_NAME = re.compile(r"(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY|API_KEY)", re.I)
 
 
 def read_env_file(path: Path) -> dict:
@@ -94,6 +98,10 @@ def main():
         "YAZZY_UPDATES_URL": f"https://github.com/{repo}/releases/download/{RELEASE_TAG}",
     }
     env.setdefault("EXPO_PUBLIC_API_URL", DEFAULT_API)
+    # Expo and Gradle run many third-party scripts: they get no credentials. Only the publishing step, which runs
+    # after the APK is built, may see a GitHub token.
+    publish_env = env
+    env = {k: v for k, v in env.items() if k in BUILD_SECRETS or not CREDENTIAL_NAME.search(k)}
 
     npx = "npx.cmd" if os.name == "nt" else "npx"
     prebuild = [npx, "expo", "prebuild", "--platform", "android", "--no-install"]
@@ -124,7 +132,7 @@ def main():
     shutil.copyfile(built, target)
     print(f"\nAPK ready: {target}  (versionCode {version_code}, API {env['EXPO_PUBLIC_API_URL']})")
     if args.publish:
-        publish(target, env, repo, int(version_code), version)
+        publish(target, publish_env, repo, int(version_code), version)
 
 
 def git(*args) -> str:
