@@ -59,7 +59,7 @@ export const MoreTab=memo(function MoreTab({vehicle,vehicleCount,selected,api,pa
   <Group>
    <ListRow card={false} first icon="person-circle" tone="blue" title={account?.name||account?.email||t('Signed in')} caption={[account?.name?account.email:null,host].filter(Boolean).join(' · ')}/>
    <ListRow card={false} icon="log-out-outline" title={t('Sign out')} caption={t('Recordings not yet uploaded stay on the phone.')}
-    onPress={()=>Alert.alert(t('Sign out?'),t('You will need your e-mail and password to sign in again.'),[{text:t('Cancel'),style:'cancel'},{text:t('Sign out'),style:'destructive',onPress:onSignOut}])}/>
+    onPress={()=>Alert.alert(t('Sign out?'),t("You will need your e-mail and password to sign in again. Recording stops, and your ЕГН, fine results, registration certificate photos and weather location are removed from this phone."),[{text:t('Cancel'),style:'cancel'},{text:t('Sign out'),style:'destructive',onPress:onSignOut}])}/>
   </Group>
   <Text style={s.note}>{t('Read-only diagnostics. Yazzy never clears codes or controls anything in your car.')}{build?'\n'+t('Yazzy build {n}',{n:build}):''}</Text>
 

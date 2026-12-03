@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import {wipePrivateData} from './privacy';
 import * as FileSystem from 'expo-file-system/legacy';
 import {t} from './i18n';
 
@@ -164,10 +165,11 @@ export const server={
   Object.assign(st,{api,mode:'account',token:data.token,csrf:'',account:data.account,access});
  },
  /** Signs this phone out of its account; the e-mail and password sign it in again. */
- async signOut(){
+ /** wipe: also removes this person's identity numbers, fines, certificate photos and weather position from the phone. */
+ async signOut(wipe=true){
   if(st.mode==='account')request(st.api+'/api/v1/auth/sign-out',{method:'POST',headers:{Authorization:'Bearer '+st.token}},10000).catch(()=>{});
   Object.assign(st,{mode:null,token:'',csrf:'',account:null,access:null});
-  await Promise.all([clearCache(),...['yazzy-account-token','yazzy-account','yazzy-sandbox','yazzy-access','yazzy-refresh','yazzy-csrf','yazzy-vehicle','yazzy-access-policy'].map(k=>SecureStore.deleteItemAsync(k).catch(()=>{}))]);
+  await Promise.all([clearCache(),wipe?wipePrivateData():Promise.resolve(),...['yazzy-account-token','yazzy-account','yazzy-sandbox','yazzy-access','yazzy-refresh','yazzy-csrf','yazzy-vehicle','yazzy-access-policy'].map(k=>SecureStore.deleteItemAsync(k).catch(()=>{}))]);
  },
  /** Forgets the sign-in but keeps the address, so connecting again only needs the button. */
  async disconnect(){
@@ -191,7 +193,7 @@ export const server={
   assertCurrent();
   const code=value?.detail?.code;
   if(st.mode==='account'&&(r.status===401||code==='MEMBERSHIP_REVOKED')){
-   await server.signOut();onExpired?.();throw Object.assign(new Error(t('Your sign-in has expired. Sign in again.')),{code:'SESSION_CHANGED'});
+   await server.signOut(false);onExpired?.();throw Object.assign(new Error(t('Your sign-in has expired. Sign in again.')),{code:'SESSION_CHANGED'});
   }
   if(!r.ok)throw Object.assign(new Error(typeof code==='string'?code:t('Request failed (HTTP {status})',{status:r.status})),{code,status:r.status});
   return value;

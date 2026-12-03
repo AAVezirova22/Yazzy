@@ -1106,6 +1106,7 @@ export const BG:Record<string,string>={
  "Battery left":"Оставаща батерия",
  "Cold lowers an electric car's range; expect less than usual.":"Студът намалява пробега на електромобила; очаквайте по-малко от обикновено.",
  "Its 12 V battery last read {v} V; a weak one can stop the car from starting.":"12-волтовият му акумулатор последно показа {v} V; слаб акумулатор може да попречи на колата да тръгне.",
+ "You will need your e-mail and password to sign in again. Recording stops, and your ЕГН, fine results, registration certificate photos and weather location are removed from this phone.":"Ще ви трябват имейлът и паролата, за да влезете отново. Записът спира, а ЕГН, глобите, снимките на талона и местоположението за времето се изтриват от този телефон.",
 };
 
 /** Counted texts: [one, other]. */

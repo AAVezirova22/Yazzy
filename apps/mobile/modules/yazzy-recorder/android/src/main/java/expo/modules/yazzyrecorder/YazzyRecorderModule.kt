@@ -294,8 +294,8 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
      val (id,body)=store.batch(c,500)?:break
      val (code,answer)=post(c,body)
      if(code==202&&runCatching{JSONObject(answer).optBoolean("accepted")}.getOrDefault(false)){store.ack(id);syncFailures=0;nextSync=0;uploadError=null}
-     // 409 and 422 are final for this exact batch: resending it can never succeed and would block every reading queued behind it.
-     else if(code==409||code==422){val n=runCatching{JSONObject(body).getJSONArray("samples").length()}.getOrDefault(0);store.ack(id);uploadError="Skipped $n readings the server cannot accept (${reason(code,answer)})"}
+     // 422 and a 409 that is not a passing write conflict are final for this exact batch: resending it can never succeed and would block every reading queued behind it. A concurrent-write conflict is temporary: the batch stays queued and is retried.
+     else if((code==409&&!answer.contains("CONCURRENT_WRITE_CONFLICT"))||code==422){val n=runCatching{JSONObject(body).getJSONArray("samples").length()}.getOrDefault(0);store.ack(id);uploadError="Skipped $n readings the server cannot accept (${reason(code,answer)})"}
      else throw IllegalStateException("Server refused the upload (${reason(code,answer)})")
      // While recording, new readings keep arriving: leave a part-batch for the next round instead of a stream of tiny uploads.
      if(recording&&store.count()<500)break

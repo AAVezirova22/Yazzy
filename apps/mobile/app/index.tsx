@@ -97,7 +97,9 @@ export default function App(){
   reports.current={};pushed.current={};savedAt.current={};
   void boot();
  },[boot]);
- const signOut=useCallback(()=>{void server.signOut().then(disconnected);},[disconnected]);
+ // Signing out ends recording too: the recorder has its own pairing and would otherwise keep uploading (and restart
+ // after a reboot) for a person who is no longer signed in. Pair again on Drive to record under the next account.
+ const signOut=useCallback(()=>{void (async()=>{try{await Recorder.stop();}catch{/* not recording, or not available here */}await server.signOut();disconnected();})();},[disconnected]);
  const closeWelcome=useCallback(()=>{setWelcome(false);SecureStore.deleteItemAsync('yazzy-welcome').catch(()=>{});},[]);
 
  const loadGarage=useCallback(async()=>{

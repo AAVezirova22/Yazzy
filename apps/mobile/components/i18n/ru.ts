@@ -1106,6 +1106,7 @@ export const RU:Record<string,string>={
  "Battery left":"Осталось батареи",
  "Cold lowers an electric car's range; expect less than usual.":"Холод уменьшает запас хода электромобиля; ожидайте меньше обычного.",
  "Its 12 V battery last read {v} V; a weak one can stop the car from starting.":"Его 12-вольтовый аккумулятор последний раз показал {v} V; слабый аккумулятор может не дать машине завестись.",
+ "You will need your e-mail and password to sign in again. Recording stops, and your ЕГН, fine results, registration certificate photos and weather location are removed from this phone.":"Для повторного входа понадобятся e-mail и пароль. Запись остановится, а ЕГН, штрафы, фото свидетельства и местоположение для погоды будут удалены с этого телефона.",
 };
 
 /** Counted texts: [one (1, 21…), few (2–4, 22…), many (5–20, 0…)]. */
