@@ -20,6 +20,15 @@ export type CarProfile={
  userKind?:Kind|null;
  /** Make, model and model year decoded from the VIN (components/vinCar.ts). */
  vinModel?:VinModel|null;
+ /** The traction battery as a Toyota or Lexus hybrid control unit reports it (recorder ElmDecoder.hybrid). */
+ hv?:HybridBattery;
+ /** How many times the car was seen moving at 20 km/h or more with the engine at 0 rpm (at most once per 30 s). */
+ electricDrive?:number;
+};
+export type HybridBattery={
+ at?:number;soc?:number;voltage?:number;current?:number;socMin?:number;socMax?:number;tempMin?:number;tempMax?:number;intakeTemp?:number;
+ /** Cell voltages (newer lithium or NiMH packs) or block voltages (older NiMH packs), and the spread of each recent reading. */
+ cells?:number[];cellsSpreads?:number[];blocks?:number[];blocksSpreads?:number[];
 };
 import type {VinModel} from './vinCar';
 export type Spot={latitude:number;longitude:number;accuracy?:number;at:number};
@@ -37,22 +46,32 @@ const FUEL:Record<number,[Kind|null,string]>={
  17:['HYBRID','Hybrid, petrol'],18:['HYBRID','Hybrid, ethanol'],19:['HYBRID','Hybrid, diesel'],20:['HYBRID','Hybrid, electric'],21:['HYBRID','Hybrid, electric and combustion engine'],22:['HYBRID','Hybrid, regenerative'],23:['DIESEL','Bi-fuel, running on diesel'],
 };
 const HYBRID_ECU=/^(HPCM|BECM|HCU|HVECU)\b|hybrid/i;
+/** Sightings of driving with the engine off before the car counts as a hybrid. */
+const ELECTRIC_DRIVE_SEEN=3;
+const hasBatteryData=(h?:HybridBattery)=>!!h&&(h.soc!=null||h.voltage!=null||!!h.cells?.length||!!h.blocks?.length);
 
 /** The car's type, from the most direct evidence available. */
 export function detect(p:CarProfile|null|undefined):Detection{
  const name=(k:Kind)=>t(KINDS.find(x=>x[0]===k)![1]);
  if(p?.userKind)return {kind:p.userKind,label:name(p.userKind),source:t('Set by you')};
  const fuel=p?.fuelType!=null?FUEL[p.fuelType]:undefined;
+ // A hybrid or electric fuel code is decisive. A plain petrol or diesel one is not: many hybrids (Toyota among them)
+ // answer from the engine ECU, which only knows its own fuel, so hybrid evidence below wins over it.
+ if(fuel&&(fuel[0]==='HYBRID'||fuel[0]==='ELECTRIC'))return {kind:fuel[0],label:t(fuel[1]),source:t('Fuel type reported by the car')};
+ const hybrid=(source:string):Detection=>({kind:'HYBRID',label:t('Hybrid'),source});
+ if(hasBatteryData(p?.hv))return hybrid(t('The hybrid control unit reports its battery'));
+ if(p?.supported?.includes('5B')&&p.supported.includes('0C'))return hybrid(t('The car reports a hybrid battery'));
+ if(p?.ecus?.some(e=>HYBRID_ECU.test(e)))return hybrid(t('A hybrid control unit answered'));
+ if((p?.electricDrive||0)>=ELECTRIC_DRIVE_SEEN)return hybrid(t('Seen driving with the engine off'));
  if(fuel)return {kind:fuel[0],label:t(fuel[1]),source:t('Fuel type reported by the car')};
- if(p?.supported?.includes('5B'))return p.supported.includes('0C')?{kind:'HYBRID',label:t('Hybrid'),source:t('The car reports a hybrid battery')}:{kind:'ELECTRIC',label:t('Electric'),source:t('Battery reported, no engine speed')};
- if(p?.ecus?.some(e=>HYBRID_ECU.test(e)))return {kind:'HYBRID',label:t('Hybrid'),source:t('A hybrid control unit answered')};
+ if(p?.supported?.includes('5B'))return {kind:'ELECTRIC',label:t('Electric'),source:t('Battery reported, no engine speed')};
  if(p?.ignition==='COMPRESSION')return {kind:'DIESEL',label:t('Diesel'),source:t('Engine type from the emission monitors')};
  if(p?.ignition==='SPARK')return {kind:'PETROL',label:t('Petrol'),source:t('Engine type from the emission monitors (a hybrid may also show as petrol)')};
  return {kind:null,label:t('Not read yet'),source:t('Start recording with the car on')};
 }
 /** The server's vehicle fields for a type. */
 export function serverType(k:Kind,p?:CarProfile|null){
- return k==='HYBRID'?{powertrain:'HYBRID',fuelType:p?.fuelType===19?'DIESEL':'PETROL'}:k==='ELECTRIC'?{powertrain:'EV',fuelType:'ELECTRIC'}:{powertrain:'ICE',fuelType:k};
+ return k==='HYBRID'?{powertrain:'HYBRID',fuelType:p?.fuelType===19||p?.fuelType===4||p?.fuelType===23||p?.ignition==='COMPRESSION'?'DIESEL':'PETROL'}:k==='ELECTRIC'?{powertrain:'EV',fuelType:'ELECTRIC'}:{powertrain:'ICE',fuelType:k};
 }
 
 export const OBD_STANDARD:Record<number,string>={1:'OBD-II (California ARB)',2:'OBD (US EPA)',3:'OBD and OBD-II',4:'OBD-I',5:'Not OBD compliant',6:'EOBD (Europe)',7:'EOBD and OBD-II',8:'EOBD and OBD',9:'EOBD, OBD and OBD-II',10:'JOBD (Japan)',11:'JOBD and OBD-II',12:'JOBD and EOBD',13:'JOBD, EOBD and OBD-II'};
@@ -76,7 +95,8 @@ const CODES:Record<string,string>={
  P0442:'Evaporative emission system: small leak',P0455:'Evaporative emission system: large leak',P0456:'Evaporative emission system: very small leak',
  P0500:'Vehicle speed sensor A',P0505:'Idle air control system',P0506:'Idle speed lower than expected',P0507:'Idle speed higher than expected',
  P0562:'System voltage low',P0563:'System voltage high',P0606:'Control module processor',P0700:'Transmission control system (lamp request)',
- P0A7F:'Hybrid battery pack deterioration',P0A80:'Replace hybrid battery pack',P2002:'Particulate filter efficiency below threshold (bank 1)',P2463:'Particulate filter soot accumulation',
+ P0A7F:'Hybrid battery pack deterioration',P0A80:'Replace hybrid battery pack',P0A7D:'Hybrid battery pack state of charge low',P0A7E:'Hybrid battery pack over temperature',
+ P0A81:'Hybrid battery cooling fan 1 control circuit',P0A82:'Hybrid battery cooling fan 1 performance / stuck off',P0AFA:'Hybrid battery system voltage low',P2002:'Particulate filter efficiency below threshold (bank 1)',P2463:'Particulate filter soot accumulation',
  P0010:'Intake camshaft position actuator circuit (bank 1)',P0011:'Intake camshaft timing over-advanced (bank 1)',P0012:'Intake camshaft timing over-retarded (bank 1)',
  P0013:'Exhaust camshaft position actuator circuit (bank 1)',P0014:'Exhaust camshaft timing over-advanced (bank 1)',P0015:'Exhaust camshaft timing over-retarded (bank 1)',
  P0125:'Coolant too cold for closed-loop fuel control',P0170:'Fuel trim malfunction (bank 1)',P0173:'Fuel trim malfunction (bank 2)',P0217:'Engine over-temperature',P0230:'Fuel pump primary circuit',
@@ -156,6 +176,33 @@ export const readingText=([id,,unit,digits]:Reading,v:number)=>id==='RUN_TIME'?t
 export function battery12(v?:number|null){
  if(v==null)return null;
  return v>=13.2?{tone:'ok' as const,text:t('Charging')}:v>=12.4?{tone:'ok' as const,text:t('Good')}:v>=12?{tone:'warn' as const,text:t('Low: a longer drive or a charge helps')}:{tone:'error' as const,text:t('Weak: the car may not start')};
+}
+/** Codes that point at the traction battery itself (SAE J2012 hybrid battery codes). */
+export const BATTERY_CODE=/^P0(A7[D-F]|A8[0-2]|AFA|B[0-6][0-9A-F])$/;
+const median=(a:number[])=>{const s=[...a].sort((x,y)=>x-y);return s.length%2?s[(s.length-1)/2]:(s[s.length/2-1]+s[s.length/2])/2;};
+export type BatteryHealth={tone:'ok'|'warn'|'error'|null;text:string;note:string};
+/**
+ * A guide to the traction battery's health from what the car shares. The main sign is balance: as a pack ages its
+ * weakest cell or block drifts away from the others, and the spread (strongest minus weakest) grows, most under load.
+ * The median of the recent readings is judged, so one reading taken under hard acceleration does not decide.
+ * Battery fault codes and uneven temperatures (a clogged cooling fan) come first. Not a substitute for a dealer test.
+ */
+export function batteryHealth(p:CarProfile|null|undefined):BatteryHealth|null{
+ const h=p?.hv,codes=[...(p?.stored||[]),...(p?.pending||[]),...(p?.permanent||[])].filter(c=>BATTERY_CODE.test(c));
+ if(codes.length)return {tone:'error',text:t('Battery fault code {code}',{code:codes[0]}),note:t('The car itself has flagged its hybrid battery. Have it checked by a hybrid specialist.')};
+ if(!h)return null;
+ const cells=!!h.cellsSpreads?.length,spreads=(cells?h.cellsSpreads:h.blocksSpreads)||[];
+ const hot=h.tempMax!=null&&h.tempMin!=null&&h.tempMax-h.tempMin>=10;
+ if(spreads.length<3){
+  if(hot)return {tone:'warn',text:t('Uneven temperatures'),note:t('One part of the battery runs {n} °C warmer. Check the battery cooling fan and its filter (usually by the rear seat).',{n:Math.round(h.tempMax!-h.tempMin!)})};
+  return spreads.length||hasBatteryData(h)?{tone:null,text:t('Checking'),note:t('Health needs a few readings while driving ({n} of 3 so far).',{n:spreads.length})}:null;
+ }
+ const m=median(spreads.slice(-10)),[good,fair]=cells?[0.05,0.15]:[0.3,0.6];
+ const gap=cells?t('{v} V between the strongest and weakest cell',{v:m.toFixed(3)}):t('{v} V between the strongest and weakest block',{v:m.toFixed(2)});
+ if(m>fair)return {tone:'error',text:t('Weak'),note:gap+'. '+t('The pack is out of balance; a hybrid specialist can test and recondition or replace it.')};
+ if(m>good)return {tone:'warn',text:t('Fair'),note:gap+'. '+t('Some imbalance, common with age. Watch it over the coming months.')};
+ if(hot)return {tone:'warn',text:t('Good, but uneven temperatures'),note:t('One part of the battery runs {n} °C warmer. Check the battery cooling fan and its filter (usually by the rear seat).',{n:Math.round(h.tempMax!-h.tempMin!)})};
+ return {tone:'ok',text:t('Good'),note:gap+'. '+t('Well balanced.')};
 }
 /** Boost over the outside air, from manifold and barometric pressure (turbo cars). */
 export const boost=(s?:Record<string,number>)=>s?.INTAKE_PRESSURE!=null&&s?.BARO_PRESSURE!=null?s.INTAKE_PRESSURE-s.BARO_PRESSURE:null;

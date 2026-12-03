@@ -61,11 +61,42 @@ class ElmDecoderTest {
   assertEquals(65.1,ElmDecoder.decode("41 5B A6\r","015B").single().second,0.1)
   assertEquals("ODOMETER",ElmDecoder.decode("41 A6 00 12 D6 87\r","01A6").single().first)
   assertEquals(90.0,ElmDecoder.decode("41 5C 82\r","015C").single().second,0.0)
-  assertFalse("HYBRID_BATTERY" in ElmDecoder.uploaded);assertTrue("VEHICLE_SPEED" in ElmDecoder.uploaded)
+  assertTrue("HYBRID_BATTERY" in ElmDecoder.uploaded);assertTrue("VEHICLE_SPEED" in ElmDecoder.uploaded)
  }
  @Test fun stillReadOnly(){
   assertFalse(ElmDecoder.allowed("04"));assertFalse(ElmDecoder.allowed("14"));assertFalse(ElmDecoder.allowed("0904"))
   assertTrue(ElmDecoder.allowed("0902"));assertTrue(ElmDecoder.allowed("0101"));assertTrue(ElmDecoder.allowed("01A6"))
   assertTrue(ElmDecoder.identify(setOf("01","51","A6"),full=true).all{ElmDecoder.allowed(it)})
+ }
+ private fun hv(vararg replies:Pair<String,String>)=report(*replies).getJSONObject("hv")
+ private fun numbers(o:JSONObject,key:String)=o.getJSONArray(key).let{a->(0 until a.length()).map{a.getDouble(it)}}
+ @Test fun toyotaHybridUnitsNewerLayout(){
+  val o=hv("221F5B" to "62 1F 5B 9E\r","221F9A" to "009\r0: 62 1F 9A 00 00 2C\r1: 66 FF 85 00 00 00 00\r","22106C" to "62 10 6C 00 A0 50\r","221829" to "62 18 29 4B\r","22182A" to "62 18 2A 46\r")
+  assertEquals(62.0,o.getDouble("soc"),0.1);assertEquals(177.6,o.getDouble("voltage"),0.1);assertEquals(-12.3,o.getDouble("current"),0.01)
+  assertEquals(80.0,o.getDouble("socMax"),0.01);assertEquals(40.0,o.getDouble("socMin"),0.01)
+  assertEquals(25.0,o.getDouble("tempMax"),0.1);assertEquals(20.0,o.getDouble("tempMin"),0.1)
+  val cells=" BD 70".repeat(47)+" BA E0"
+  val c=hv("22182E" to "62 18 2E$cells\r","22182E" to "62 18 2E$cells\r")
+  assertEquals(48,numbers(c,"cells").size);assertEquals(3.65,numbers(c,"cells").last(),0.001)
+  assertEquals(listOf(0.05,0.05),numbers(c,"cellsSpreads").map{Math.round(it*1000)/1000.0})
+ }
+ @Test fun toyotaHybridUnitOlderLayout(){
+  val o=hv("2181" to "61 81"+" 30 A5".repeat(9)+" 2F AF 00 00 05 ED\r","2187" to "61 87 46 06 4B 07 4D 07 4C 07\r","2198" to "61 98 84 CE\r")
+  val blocks=numbers(o,"blocks");assertEquals(10,blocks.size);assertEquals(14.9,blocks.last(),0.01)
+  assertEquals(0.3,numbers(o,"blocksSpreads").single(),0.01);assertEquals(151.7,o.getDouble("voltage"),0.1)
+  assertEquals(20.0,o.getDouble("intakeTemp"),0.5);assertEquals(27.0,o.getDouble("tempMax"),0.5);assertEquals(25.0,o.getDouble("tempMin"),0.5)
+  assertEquals(12.3,o.getDouble("current"),0.01)
+ }
+ @Test fun toyotaHybridUnitsThatDoNotAnswerLeaveNothing(){
+  assertFalse(report("221F5B" to "NO DATA\r","2181" to "7F 21 12\r","22182E" to "62 18 2E 00 00 00 00\r").has("hv"))
+ }
+ @Test fun hybridReadsOnlyForToyotaOnElevenBitCan(){
+  assertTrue(ElmDecoder.asksHybrid(JSONObject().put("protocol","6").put("vin","VNKKBBC3X0A000000")))
+  assertTrue(ElmDecoder.asksHybrid(JSONObject().put("protocol","6").put("vin","JTDKB20U403123456")))
+  assertFalse(ElmDecoder.asksHybrid(JSONObject().put("protocol","6").put("vin","WVWZZZ1KZ6W000000")))
+  assertFalse(ElmDecoder.asksHybrid(JSONObject().put("protocol","3").put("vin","VNKKBBC3X0A000000")))
+  assertFalse(ElmDecoder.asksHybrid(JSONObject().put("protocol","6")))
+  assertTrue(ElmDecoder.hybridReads.all{ElmDecoder.allowed(it)});assertEquals(listOf("ATAR","ATSH7DF"),ElmDecoder.hybridReads.takeLast(2))
+  assertFalse(ElmDecoder.allowed("2E1F5B"));assertFalse(ElmDecoder.allowed("ATSH7E0"));assertFalse(ElmDecoder.allowed("3101"))
  }
 }

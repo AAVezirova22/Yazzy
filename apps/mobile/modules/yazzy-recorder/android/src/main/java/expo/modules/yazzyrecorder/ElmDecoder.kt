@@ -11,13 +11,25 @@ object ElmDecoder {
  val infoPids=listOf("01","51","1C","21","30","31","4D","4E","A6")
  // 22F18B (UDS) and 1A8B (KWP2000) only read the engine ECU's manufacturing date, the car's production year.
  private val reads=listOf("03","07","0A","0902","090A","22F18B","1A8B","ATRV","ATI","ATDP","ATDPN")
+ /**
+  * Toyota and Lexus hybrids keep the traction battery's details (cell voltages, temperatures, current, charge window)
+  * on their hybrid control units, not in standard OBD. These are read services only (UDS 22, KWP 21), addressed to
+  * those units one by one: 7D2 and 747 on newer hybrids (TNGA, lithium or NiMH), 7E2 on older THS-II ones. A unit that
+  * is not there answers NO DATA. The block always ends by putting the adapter back on the standard broadcast address.
+  */
+ val hybridEnd=listOf("ATAR","ATSH7DF")
+ val hybridReads=listOf("ATSH7D2","ATCRA7DA","221F5B","221F9A","22106C","221829","22182A","ATSH747","ATCRA74F","22182E",
+  "ATSH7E2","ATCRA7EA","2181","2187","2198")+hybridEnd
+ private val toyotaWmi=listOf("JT","SB1","VNK","NMT","2T","4T","5T","MR0")
+ /** Only a Toyota or Lexus (by VIN) on 11-bit CAN is asked: other makes use those addresses for other units. */
+ fun asksHybrid(p:JSONObject)=p.optString("protocol") in listOf("6","8")&&p.optString("vin").let{vin->toyotaWmi.any{vin.startsWith(it)}}
  // Read-only by construction: only these exact requests can ever be sent. Never 04 (clear codes) or any write service.
- fun allowed(command:String)=command in setup||command in (pids+infoPids).map{"01$it"}||command in reads
+ fun allowed(command:String)=command in setup||command in (pids+infoPids).map{"01$it"}||command in reads||command in hybridReads
  /** The car-report requests: everything once per connection, then a light refresh of what can change while driving. */
  fun identify(supported:Set<String>,full:Boolean):List<String> =
   if(full)listOf("ATDPN","ATRV")+infoPids.filter{it in supported}.map{"01$it"}+listOf("0902","090A","22F18B","1A8B","03","07","0A")
   else listOf("ATRV")+listOf("01","31","A6").filter{it in supported}.map{"01$it"}+listOf("03","07")
- fun isReport(command:String)=command in reads||(command.startsWith("01")&&command.length==4&&command.substring(2) in infoPids)
+ fun isReport(command:String)=command in reads||(command.startsWith("01")&&command.length==4&&command.substring(2) in infoPids)||(command in hybridReads&&!command.startsWith("AT"))
  /** Readings the server accepts. The others are shown live and kept in the car report but never uploaded. */
  val uploaded=setOf("ENGINE_RPM","VEHICLE_SPEED","COOLANT_TEMP","SHORT_FUEL_TRIM","LONG_FUEL_TRIM","INTAKE_PRESSURE","INTAKE_TEMP","MAF","THROTTLE","ENGINE_LOAD","FUEL_LEVEL","MODULE_VOLTAGE","AMBIENT_TEMP","FUEL_RATE","HYBRID_BATTERY")
  fun supported(reply:String,command:String):Set<String>{val base=command.takeLast(2).toIntOrNull(16)?:return emptySet();return reply.lines().flatMap{val line=it.replace(" ","").uppercase();if(line.startsWith("41"+command.takeLast(2))&&line.length>=12){val mask=line.substring(4,12).toLongOrNull(16)?:0;(0..31).filter{n->mask and (1L shl (31-n))!=0L}.map{n->"%02X".format(base+n+1)}}else emptyList()}.toSet()}
@@ -123,6 +135,57 @@ object ElmDecoder {
      data.chunked(2).filter{it.size==2&&(it[0]!=0||it[1]!=0)}.map{dtc(it[0],it[1])}}.distinct()
     p.put(when(command){"03"->"stored";"07"->"pending";else->"permanent"},JSONArray(codes))
    }
+   else->if(command in hybridReads)hybrid(all,command,p)
   }
+ }
+
+ /**
+  * Folds a Toyota hybrid-unit reply into profile.hv. Scalings: newer units (7D2, 747) per the OBDb Toyota-Yaris
+  * signal set (CC BY-SA 4.0); older THS-II (7E2, KWP 21) per the toyotadash project's Yaris III notes. Values outside a
+  * physical range are dropped, so a unit that answers with a different layout leaves the report empty, not wrong.
+  * Each block or cell reading also keeps its spread (strongest minus weakest), the last 20, for the health guide.
+  */
+ private fun hybrid(all:List<List<Int>>,command:String,p:JSONObject){
+  val req=hex(command)?:return
+  val d=all.firstOrNull{it.size>req.size&&it[0]==req[0]+0x40&&(1 until req.size).all{i->it[i]==req[i]}}?.drop(req.size)?:return
+  fun u16(i:Int)=if(d.size>=i+2)d[i]*256+d[i+1] else null
+  val hv=p.optJSONObject("hv")?:JSONObject()
+  var got=false
+  fun round(v:Double,digits:Int)=Math.round(v*Math.pow(10.0,digits.toDouble()))/Math.pow(10.0,digits.toDouble())
+  fun put(key:String,v:Double?,range:ClosedFloatingPointRange<Double>,digits:Int=1){if(v!=null&&v in range){hv.put(key,round(v,digits));got=true}}
+  fun spread(key:String,values:List<Double>,digits:Int){
+   hv.put(key,JSONArray(values.map{round(it,digits)}));got=true
+   val history=hv.optJSONArray(key+"Spreads")?.let{a->List(a.length()){a.getDouble(it)}}?:emptyList()
+   hv.put(key+"Spreads",JSONArray((history+round(values.maxOf{it}-values.minOf{it},digits)).takeLast(20)))
+  }
+  when(command){
+   "221F5B"->put("soc",d.getOrNull(0)?.let{it*100.0/255},0.0..100.0)
+   "221F9A"->{put("voltage",u16(2)?.let{it*0.015625},20.0..1000.0);put("current",u16(4)?.let{(if(it>=32768)it-65536 else it)/10.0},-1000.0..1000.0)}
+   "22106C"->{put("socMax",d.getOrNull(1)?.let{it/2.0},1.0..100.0);put("socMin",d.getOrNull(2)?.let{it/2.0},0.0..99.0)}
+   "221829"->put("tempMax",d.getOrNull(0)?.let{it-50.0},-40.0..90.0,0)
+   "22182A"->put("tempMin",d.getOrNull(0)?.let{it-50.0},-40.0..90.0,0)
+   "22182E"->{
+    // Lithium cells sit near 3.7 V and NiMH cells near 1.2 V; unused slots read zero.
+    val cells=(0 until d.size/2).mapNotNull{u16(it*2)?.let{v->v*5.0/65535}}.filter{it in 0.8..4.6}
+    if(cells.size>=4&&cells.maxOf{it}-cells.minOf{it}<1.0)spread("cells",cells,3)
+   }
+   "2181"->{
+    // THS-II NiMH blocks of 12 or 14 cells (about 14 to 17 V each). The pack voltage in bytes 22-23 picks how many
+    // blocks the reply holds; without it, the run of plausible values does.
+    val values=(0 until minOf(14,d.size/2)).map{u16(it*2)!!*79.99/65535}
+    val run=values.takeWhile{it in 8.0..22.0}.size
+    val pack=u16(22)?.let{it/10.0}?.takeIf{it in 50.0..400.0}
+    val n=if(pack!=null)(6..run).minByOrNull{kotlin.math.abs(values.take(it).sum()-pack)}?.takeIf{kotlin.math.abs(values.take(it).sum()-pack)<=pack*0.05} else run.takeIf{it>=6}
+    if(n!=null&&n>=6){spread("blocks",values.take(n),2);if(pack!=null)put("voltage",pack,50.0..400.0)}
+   }
+   "2187"->{
+    fun temp(i:Int)=u16(i)?.let{it*255.9/65535-50}
+    val temps=listOf(2,4,6).mapNotNull{temp(it)}.filter{it in -40.0..90.0}
+    put("intakeTemp",temp(0),-40.0..90.0,0)
+    if(temps.isNotEmpty()){put("tempMax",temps.maxOf{it},-40.0..90.0,0);put("tempMin",temps.minOf{it},-40.0..90.0,0)}
+   }
+   "2198"->put("current",u16(0)?.let{(it-32768)/100.0},-300.0..300.0)
+  }
+  if(got)p.put("hv",hv.put("at",System.currentTimeMillis()/1000.0))
  }
 }

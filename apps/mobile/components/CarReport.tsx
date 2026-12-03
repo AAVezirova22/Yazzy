@@ -9,7 +9,7 @@ import {LightSurface} from './LightSurface';
 import {CarImage} from './CarImage';
 import {exportCarPdf} from './carPdf';
 import {CarLocation} from './CarMap';
-import {battery12,boost,carSpot,detect,KINDS,kindIcon,makerFromVin,MONITOR,OBD_STANDARD,PROTOCOL,READINGS,readingText,since,type CarProfile,type Kind} from './car';
+import {battery12,batteryHealth,boost,carSpot,detect,KINDS,kindIcon,makerFromVin,MONITOR,OBD_STANDARD,PROTOCOL,READINGS,readingText,since,type CarProfile,type Kind} from './car';
 import {carLine,fmt,latest} from './format';
 import type {Car} from './tabs/types';
 import {CodeItem} from './CodeItem';
@@ -24,7 +24,8 @@ export function CarReport({vehicle,report,live,car,onClose,onSetKind,onPickYear,
  const insets=useSafeAreaInsets(),[exporting,setExporting]=useState(false),[picking,setPicking]=useState(false);
  const p=report||{},type=detect(report),s=p.signals||{},kind=type.kind;
  const maker=makerFromVin(p.vin),codes=[...(p.stored||[])],pending=(p.pending||[]).filter(x=>!codes.includes(x)),permanent=p.permanent||[];
- const volts=s.ADAPTER_VOLTAGE??p.batteryVoltage,v12=battery12(volts),hv=s.HYBRID_BATTERY,b=boost(s);
+ const volts=s.ADAPTER_VOLTAGE??p.batteryVoltage,v12=battery12(volts),hv=s.HYBRID_BATTERY??p.hv?.soc,b=boost(s);
+ const pack=p.hv,health=kind==='HYBRID'||kind==='ELECTRIC'?batteryHealth(report):null,parts=pack?.cells?.length?pack.cells:pack?.blocks;
  const shown=new Set(['HYBRID_BATTERY','ADAPTER_VOLTAGE','ODOMETER']),readings=READINGS.filter(r=>s[r[0]]!=null&&!shown.has(r[0]));
  const ready=p.readiness||[],notReady=ready.filter(m=>!m.complete).length,spot=carSpot(report,car?.trips);
  async function exportPdf(){
@@ -74,7 +75,14 @@ export function CarReport({vehicle,report,live,car,onClose,onSetKind,onPickYear,
       <View style={[ui.row,{justifyContent:'space-between',alignItems:'flex-end'}]}><Text style={s_.big}>{fmt(hv,0)}<Text style={ui.unit}> %</Text></Text><Text style={ui.caption}>{kind==='HYBRID'?t('Hybrid battery charge'):t('Battery charge')}</Text></View>
       <View style={s_.track}><View style={[s_.fill,{width:`${Math.max(2,Math.min(100,hv))}%`,backgroundColor:hv<20?c.amber:c.green}]}/></View>
      </>:<Text style={ui.body}>{report?.readAt?t("This car does not share its traction battery charge over standard OBD (PID 5B). Many hybrids keep it to the manufacturer's own diagnostics."):t('Shown after the first reading.')}</Text>}
+     {health?<Row label={t('Battery health')} value={health.text} note={health.note} tone={health.tone??undefined}/>:null}
+     {pack?.socMin!=null&&pack.socMax!=null?<Row label={t('Charge window')} value={`${fmt(pack.socMin,0)}–${fmt(pack.socMax,0)} %`} note={t('The range the car keeps the battery in')}/>:null}
+     {pack?.voltage!=null?<Row label={t('Battery voltage')} value={`${fmt(pack.voltage,1)} V`}/>:null}
+     {pack?.current!=null?<Row label={t('Battery current')} value={`${fmt(pack.current,1)} A`}/>:null}
+     {pack?.tempMax!=null?<Row label={t('Battery temperature')} value={pack.tempMin!=null&&pack.tempMin!==pack.tempMax?`${fmt(pack.tempMin,0)}–${fmt(pack.tempMax,0)} °C`:`${fmt(pack.tempMax,0)} °C`} note={pack.intakeTemp!=null?t('Cooling air {n} °C',{n:fmt(pack.intakeTemp,0)}):undefined}/>:null}
+     {parts&&parts.length?<Balance values={parts} cells={!!pack?.cells?.length}/>:null}
      {kind==='HYBRID'&&s.ENGINE_RPM!=null?<Row label={t('Petrol engine')} value={s.ENGINE_RPM>0?t('Running · {rpm} rpm',{rpm:fmt(s.ENGINE_RPM,0)}):t('Off (electric or stopped)')}/>:null}
+     {pack?.at?<Text style={[ui.caption,{marginTop:8}]}>{t('Read from the hybrid control unit {when}. Health is a guide from cell balance, temperatures and fault codes, not a dealer test.',{when:since(pack.at)})}</Text>:null}
     </Card>:null}
 
     {kind==='DIESEL'?<Card title={t('Diesel system')}>
@@ -139,6 +147,15 @@ export function CarReport({vehicle,report,live,car,onClose,onSetKind,onPickYear,
  </View>;
 }
 
+/** Every cell (or block) as a bar between the weakest and strongest; the weakest is amber. */
+function Balance({values,cells}:{values:number[];cells:boolean}){
+ const lo=Math.min(...values),hi=Math.max(...values),span=hi-lo||1,weakest=values.indexOf(lo);
+ return <View style={s_.balance}>
+  <View style={[ui.row,{justifyContent:'space-between'}]}><Text style={s_.rowLabel}>{cells?t('{n} cells',{n:values.length}):t('{n} blocks',{n:values.length})}</Text><Text style={ui.caption}>{`${fmt(lo,cells?3:2)}–${fmt(hi,cells?3:2)} V`}</Text></View>
+  <View style={s_.bars} accessibilityLabel={t('Weakest: number {n}',{n:weakest+1})}>{values.map((v,i)=><View key={i} style={[s_.bar,{height:6+22*(v-lo)/span,backgroundColor:i===weakest&&hi>lo?c.amber:c.green}]}/>)}</View>
+  <Text style={ui.caption}>{t('Weakest: number {n}',{n:weakest+1})}</Text>
+ </View>;
+}
 function Card({title,right,children}:{title:string;right?:ReactNode;children:ReactNode}){
  return <View style={ui.card}><View style={[ui.row,{justifyContent:'space-between',marginBottom:6}]}><Text style={ui.title}>{title}</Text>{right}</View>{children}</View>;
 }
@@ -174,6 +191,9 @@ const s_=StyleSheet.create({
  row:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start',gap:16,paddingVertical:9,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:c.line},
  rowLabel:{fontFamily:F[500],fontSize:14,color:c.muted,flexShrink:0,maxWidth:'55%'},
  rowValue:{fontFamily:F[700],fontSize:14,textAlign:'right',fontVariant:['tabular-nums']},
+ balance:{paddingVertical:9,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:c.line,gap:6},
+ bars:{flexDirection:'row',alignItems:'flex-end',gap:2,height:28},
+ bar:{flex:1,borderRadius:1.5,minWidth:2},
  lamp:{width:26,height:26,borderRadius:radius.sm,alignItems:'center',justifyContent:'center'},
  grid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10,marginTop:4},
  tile:{width:'48.5%',backgroundColor:c.surface2,borderRadius:radius.md,padding:12},

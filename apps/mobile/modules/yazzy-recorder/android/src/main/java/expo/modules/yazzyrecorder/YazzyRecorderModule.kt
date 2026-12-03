@@ -108,6 +108,14 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
  // The car report: identification and diagnostics read once per connection, refreshed every 3 minutes, kept across restarts.
  private var identify=ArrayDeque<String>()
  private var nextReportAt=0L
+ // Toyota hybrid battery reads (ElmDecoder.hybridReads) run once a minute. While they have moved the adapter off the
+ // broadcast address, a lost reply must not leave it there: the standard polls would then go to the hybrid unit.
+ private var nextHybridAt=0L
+ private var headerMoved=false
+ // Moving with the engine at 0 rpm only happens in a hybrid or electric car; each sighting (at most one per 30 s) is counted.
+ private var lastRpm=-1.0
+ private var lastRpmAt=0L
+ private var lastElectricAt=0L
  private val reportPrefs=context.getSharedPreferences("yazzy-car-profile",Context.MODE_PRIVATE)
  private var profile=runCatching{JSONObject(reportPrefs.getString("profile",null)?:"{}")}.getOrDefault(JSONObject())
  @Volatile private var profileJson:String?=reportPrefs.getString("profile",null)
@@ -231,9 +239,10 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
   descriptor.value=if(notify.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY!=0)BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
   g.writeDescriptor(descriptor)
  }}
- override fun onDescriptorWrite(g:BluetoothGatt,d:BluetoothGattDescriptor,status:Int){handler.post{if(status==BluetoothGatt.GATT_SUCCESS){connected=true;lastObdAt=SystemClock.elapsedRealtime();error=null;if(recording)startLocation();codesRead.clear();codesSent.clear();setup=ArrayDeque(ElmDecoder.setup);identify.clear();nextReportAt=0L;supported.clear();buffer="";inFlight=null;failures=0;answered=false}else error="Notification subscription failed"}}
+ override fun onDescriptorWrite(g:BluetoothGatt,d:BluetoothGattDescriptor,status:Int){handler.post{if(status==BluetoothGatt.GATT_SUCCESS){connected=true;lastObdAt=SystemClock.elapsedRealtime();error=null;if(recording)startLocation();codesRead.clear();codesSent.clear();setup=ArrayDeque(ElmDecoder.setup);identify.clear();nextReportAt=0L;nextHybridAt=0L;headerMoved=false;lastRpm=-1.0;supported.clear();buffer="";inFlight=null;failures=0;answered=false}else error="Notification subscription failed"}}
  override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic){val bytes=c.value?.copyOf()?:return;handler.post{receive(bytes)}}
  private fun receive(bytes:ByteArray){val command=inFlight?:return;buffer+=bytes.toString(Charsets.US_ASCII);if(buffer.length>8192){buffer="";inFlight=null;error="Malformed adapter response";return};if(!buffer.contains('>'))return;val frame=buffer.substringBefore('>');buffer="";inFlight=null;failures=0;answered=true;lastObdAt=SystemClock.elapsedRealtime()
+  if(command=="ATSH7DF")headerMoved=false
   if(command in ElmDecoder.setup&&command.startsWith("01")){
    val engine="0C" in supported||"0D" in supported
    supported.addAll(ElmDecoder.supported(frame.replace('\r','\n'),command))
@@ -243,6 +252,8 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
   if(ElmDecoder.isReport(command))try{
    ElmDecoder.profile(frame,command,profile)
    if(command=="ATRV"&&profile.has("batteryVoltage"))synchronized(signals){signals["ADAPTER_VOLTAGE"]=profile.getDouble("batteryVoltage")}
+   // The hybrid unit's own charge reading stands in when the car does not share PID 5B; shown live, not uploaded.
+   if(command=="221F5B"&&"5B" !in supported)profile.optJSONObject("hv")?.takeIf{it.has("soc")}?.let{hv->synchronized(signals){signals["HYBRID_BATTERY"]=hv.getDouble("soc")}}
    profile.put("readAt",System.currentTimeMillis()/1000.0).put("supported",org.json.JSONArray(supported.sorted()))
    profileJson=profile.toString();reportPrefs.edit().putString("profile",profileJson).apply()
    if(command=="03"||command=="07"||command=="0A"){
@@ -250,25 +261,32 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
     uploadCodes(false)
    }
   }catch(_:Exception){/* a malformed reply only leaves that line of the report empty */}
-  for((signal,value,unit) in ElmDecoder.decode(frame.replace('\r','\n'),command)){synchronized(signals){signals[signal]=value};if(signal=="VEHICLE_SPEED"||signal=="ENGINE_RPM"){lastEcuAt=SystemClock.elapsedRealtime();if(signal=="VEHICLE_SPEED")lastSpeed=value;if(value>0)lastMovingAt=lastEcuAt;if(!ignitionOn){ignitionOn=true;try{store.enqueue("IGNITION",1,"bool")}catch(_:Exception){}}};if(signal !in ElmDecoder.uploaded)continue;if(signal=="VEHICLE_SPEED"){trip.observe(System.currentTimeMillis()/1000.0,value,null);tripPrefs.edit().putString("state",trip.state).putString("start",trip.start?.toString()).putString("last",trip.last?.toString()).apply()};try{store.enqueue(signal,value,unit)}catch(_:Exception){error="Queue full; recording stopped";stop();return}}
+  for((signal,value,unit) in ElmDecoder.decode(frame.replace('\r','\n'),command)){synchronized(signals){signals[signal]=value};if(signal=="ENGINE_RPM"){lastRpm=value;lastRpmAt=SystemClock.elapsedRealtime()};if(signal=="VEHICLE_SPEED")electricDrive(value);if(signal=="VEHICLE_SPEED"||signal=="ENGINE_RPM"){lastEcuAt=SystemClock.elapsedRealtime();if(signal=="VEHICLE_SPEED")lastSpeed=value;if(value>0)lastMovingAt=lastEcuAt;if(!ignitionOn){ignitionOn=true;try{store.enqueue("IGNITION",1,"bool")}catch(_:Exception){}}};if(signal !in ElmDecoder.uploaded)continue;if(signal=="VEHICLE_SPEED"){trip.observe(System.currentTimeMillis()/1000.0,value,null);tripPrefs.edit().putString("state",trip.state).putString("start",trip.start?.toString()).putString("last",trip.last?.toString()).apply()};try{store.enqueue(signal,value,unit)}catch(_:Exception){error="Queue full; recording stopped";stop();return}}
   handler.postDelayed({poll()},20)
+ }
+ private fun electricDrive(speed:Double){
+  val now=SystemClock.elapsedRealtime()
+  if(speed<20||lastRpm!=0.0||now-lastRpmAt>2000||now-lastElectricAt<30000)return
+  lastElectricAt=now
+  try{profile.put("electricDrive",profile.optInt("electricDrive")+1);profileJson=profile.toString();reportPrefs.edit().putString("profile",profileJson).apply()}catch(_:Exception){}
  }
  // Uploads go out every 5 s while recording: each one empties the queue, and fewer, larger batches keep a small server responsive.
  private val ticker=object:Runnable {override fun run(){if(!recording)return;if(ignitionOn&&SystemClock.elapsedRealtime()-lastEcuAt>20000)ignitionOff();if(SystemClock.elapsedRealtime()-lastSyncAt>=5000)sync();poll();handler.postDelayed(this,500)}}
  /** Sends the next command only when none is in flight. Called by the 0.5 s watchdog and straight after each reply. */
  private fun poll(){if(!recording||!connected)return
   val ch=writing?:run{error="Write characteristic not found on the adapter; re-select it on the Connect tab";return}
-  if(inFlight!=null){if(SystemClock.elapsedRealtime()-sentAt>8000){inFlight=null;buffer="";failures++;error=if(answered)"Diagnostic timeout; capture gap" else "Adapter not answering on this channel. Stop, then pick the recommended write/notify pair on Drive › Adapter";if(failures>=3)gatt?.disconnect()};return}
+  if(inFlight!=null){if(SystemClock.elapsedRealtime()-sentAt>8000){inFlight=null;buffer="";failures++;error=if(answered)"Diagnostic timeout; capture gap" else "Adapter not answering on this channel. Stop, then pick the recommended write/notify pair on Drive › Adapter";if(headerMoved){identify.removeAll{it in ElmDecoder.hybridReads};ElmDecoder.hybridEnd.reversed().forEach{identify.addFirst(it)}};if(failures>=3)gatt?.disconnect()};return}
   if(setup.isEmpty()&&"0C" !in supported&&"0D" !in supported&&SystemClock.elapsedRealtime()>=nextScanAt){
    setup=ArrayDeque(ElmDecoder.setup.filter{it.startsWith("01")});nextScanAt=SystemClock.elapsedRealtime()+RESCAN_MS}
   if(setup.isEmpty()&&identify.isEmpty()&&supported.isNotEmpty()&&SystemClock.elapsedRealtime()>=nextReportAt){identify=ArrayDeque(ElmDecoder.identify(supported,full=nextReportAt==0L));nextReportAt=SystemClock.elapsedRealtime()+180000}
+  if(setup.isEmpty()&&identify.isEmpty()&&SystemClock.elapsedRealtime()>=nextHybridAt&&("0C" in supported||"0D" in supported)&&ElmDecoder.asksHybrid(profile)){identify=ArrayDeque(ElmDecoder.hybridReads);nextHybridAt=SystemClock.elapsedRealtime()+60000}
   val command=if(setup.isNotEmpty())setup.removeFirst()else if(identify.isNotEmpty())identify.removeFirst()else{
    val polls=ElmDecoder.pids.filter{it in supported};if(polls.isEmpty()){error="No supported PIDs detected";return}
    // Speed and RPM drive trip detection, so they are polled every cycle; the remaining PIDs rotate in between.
    val fast=ElmDecoder.fastPids.filter{it in supported};val slow=polls.filter{it !in fast}
    val n=pollIndex++;val slot=n%(fast.size+1)
    "01"+(if(fast.isNotEmpty()&&(slot<fast.size||slow.isEmpty()))fast[slot%fast.size] else slow[(n/(fast.size+1))%slow.size])}
-  if(!ElmDecoder.allowed(command))return;inFlight=command;sentAt=SystemClock.elapsedRealtime();ch.writeType=if(ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE!=0)BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;ch.value=(command+"\r").toByteArray(Charsets.US_ASCII);if(gatt?.writeCharacteristic(ch)!=true){inFlight=null;error="GATT write failed"}
+  if(!ElmDecoder.allowed(command))return;if(command.startsWith("ATSH")&&command!="ATSH7DF")headerMoved=true;inFlight=command;sentAt=SystemClock.elapsedRealtime();ch.writeType=if(ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE!=0)BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;ch.value=(command+"\r").toByteArray(Charsets.US_ASCII);if(gatt?.writeCharacteristic(ch)!=true){inFlight=null;error="GATT write failed"}
  }
  override fun onLocationChanged(fix:Location){if(!recording||(!connected&&SystemClock.elapsedRealtime()-lastObdAt>20000))return
   // The same fix can arrive twice (our GPS request and the passive one). Network fixes only count while GPS is silent.
