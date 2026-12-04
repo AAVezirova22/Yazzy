@@ -305,7 +305,9 @@ final class NativeRecorder: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         let httpStatus=(response as? HTTPURLResponse)?.statusCode
         if err==nil,httpStatus==202,accepted==true{do{try self.store.acknowledge(id);self.syncFailures=0;self.nextSync=Date();self.sync()}catch{self.error="Acknowledgement persistence failed; batch retained"}}
         // 422 and a 409 that is not a passing write conflict are final for this exact batch; a concurrent-write conflict is temporary, so the batch stays queued and is retried.
-        else if err==nil,(httpStatus==409&&!(data.flatMap{String(data:$0,encoding:.utf8)}?.contains("CONCURRENT_WRITE_CONFLICT") ?? false))||httpStatus==422{
+        else if err == nil,
+                (httpStatus == 409 && !(data.flatMap { String(data: $0, encoding: .utf8) }?.contains("CONCURRENT_WRITE_CONFLICT") ?? false))
+                || httpStatus == 422 {
           let n=((try? JSONSerialization.jsonObject(with:payload) as? [String:Any])?["samples"] as? [Any])?.count ?? 0
           do{try self.store.acknowledge(id);self.syncFailures=0;self.nextSync=Date();self.error="Skipped \(n) readings the server cannot accept (HTTP \(httpStatus!))";self.sync()}catch{self.error="Acknowledgement persistence failed; batch retained"}
         }
