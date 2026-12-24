@@ -1,12 +1,15 @@
 import {useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode} from 'react';
 import {Activity, Check, ChevronDown, CircleCheck, FlaskConical, Fuel, Route, X} from 'lucide-react';
-import {copy, initialLang, saveLang, type Key, type Lang} from './landing/i18n';
+import {copy, type Key, type Lang} from './landing/i18n';
 import {AppScreen, TABS, type Tab} from './landing/screens';
 import Finder from './landing/Finder';
 import {usePhoneTilt} from './landing/tilt';
+import {HomeAnswers, LanguageLinks} from './public-site/PublicPages';
+import {home} from './public-site/content';
 import './landing/landing.css';
 
 type Props = {
+  lang:Lang;
   config?: {demoEnabled:boolean; passwordRequired:boolean; oidcEnabled:boolean};
   busy:boolean; error:string;
   signIn:(email:string,password:string)=>Promise<void>;
@@ -28,12 +31,16 @@ function Phone({scale, children, className = ''}: {scale: number; children: Reac
 /** Phone scale for the window: `narrow` on phones, else `wide`. With `reserve` (px of other content in the same
  * screenful), wide screens shrink it so the whole phone fits under that content. */
 function usePhoneScale(wide: number, narrow: number, reserve = 0) {
-  const pick = () => {
-    if (window.innerWidth < 720) return narrow;
-    return reserve ? Math.max(0.42, Math.min(wide, (window.innerHeight - reserve) / 866)) : wide;
-  };
-  const [scale, setScale] = useState(pick);
-  useEffect(() => { const on = () => setScale(pick()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
+  const [scale, setScale] = useState(narrow);
+  useEffect(() => {
+    const resize = () => {
+      if (window.innerWidth < 720) setScale(narrow);
+      else setScale(Math.max(0.42, Math.min(wide, (window.innerHeight - reserve) / 866)));
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [wide, narrow, reserve]);
   return scale;
 }
 
@@ -54,7 +61,7 @@ function HeroPhone({t}: {t: (k: Key) => string}) {
       <div className="hero-float">
         <Phone scale={scale} className="hero-phone">
           {step > 0 && <div key={'out' + step} className="hero-screen out"><AppScreen t={t} tab={previous} live={false}/></div>}
-          <div key={'in' + step} className={'hero-screen in' + (step === 0 ? ' first' : '')}><AppScreen t={t} tab={current}/></div>
+          <div key={'in' + step} className={'hero-screen in' + (step === 0 ? ' first' : '')}><AppScreen t={t} tab={current} priority={step === 0}/></div>
         </Phone>
         <div className="hero-chip c1"><CircleCheck size={16}/>{t('appAllClear')}</div>
         <div className="hero-chip c2"><Route size={16}/>7.87 km · 16 min</div>
@@ -62,12 +69,6 @@ function HeroPhone({t}: {t: (k: Key) => string}) {
       </div>
     </div>
     <div className="hero-shadow"/>
-  </div>;
-}
-
-function LangSwitch({lang, setLang, label}: {lang: Lang; setLang: (l: Lang) => void; label: string}) {
-  return <div className="lp-lang" role="radiogroup" aria-label={label}>
-    {(['bg', 'en'] as Lang[]).map(l => <button key={l} type="button" role="radio" aria-checked={lang === l} className={lang === l ? 'on' : ''} onClick={() => setLang(l)} lang={l}>{l.toUpperCase()}</button>)}
   </div>;
 }
 
@@ -109,11 +110,8 @@ function Tour({t}: {t: (k: Key) => string}) {
   </section>;
 }
 
-export default function Landing({config,busy,error,signIn,openFleet}:Props){
-  const [lang, setLangState] = useState<Lang>(initialLang);
+export default function Landing({lang,config,busy,error,signIn,openFleet}:Props){
   const t = useCallback((key: Key) => copy[lang][key], [lang]);
-  const setLang = (l: Lang) => { setLangState(l); saveLang(l); };
-  useEffect(() => { document.documentElement.lang = lang; return () => { document.documentElement.lang = 'en'; }; }, [lang]);
 
   const [active, setActive] = useState('top');
   useEffect(() => {
@@ -138,7 +136,7 @@ export default function Landing({config,busy,error,signIn,openFleet}:Props){
   }
   return <main className="lp">
     <header className="lp-top">
-      <LangSwitch lang={lang} setLang={setLang} label={t('languageLabel')}/>
+      <LanguageLinks lang={lang}/>
       <div className="lp-top-actions">
         {config?.demoEnabled&&<button className="lp-ghost" disabled={busy} onClick={openDemo} aria-label={t('demo')} title={t('demo')}><FlaskConical size={15}/><span>{t('demo')}</span></button>}
         <button className="lp-solid" onClick={()=>setDialog('garage')}>{t('myGarage')}</button>
@@ -147,8 +145,10 @@ export default function Landing({config,busy,error,signIn,openFleet}:Props){
     <DotNav t={t} active={active}/>
 
     <section className="lp-hero" id="top" aria-labelledby="hero-title">
-      <h1 id="hero-title" className="lp-word" aria-label="Yazzy">{'YAZZY'.split('').map((c, i) => <span key={i} style={{'--i': i} as CSSProperties} aria-hidden="true">{c}</span>)}</h1>
-      <p className="lp-hero-line">{t('heroLine')}</p>
+      <h1 id="hero-title" className="lp-hero-heading">
+        <span className="lp-word">Yazzy</span>{' '}
+        <span className="lp-hero-line">{home[lang].heading}</span>
+      </h1>
       {error&&!dialog&&<p className="lp-error" role="alert">{error}</p>}
       <HeroPhone t={t}/>
       <a className="lp-scroll" href="#tour" onClick={e=>{e.preventDefault();document.getElementById('tour')?.scrollIntoView({behavior:'smooth'});}}><ChevronDown size={16}/>{t('scroll')}</a>
@@ -164,6 +164,8 @@ export default function Landing({config,busy,error,signIn,openFleet}:Props){
       </div>
       <Finder t={t} lang={lang}/>
     </section>
+
+    <HomeAnswers lang={lang}/>
 
     <footer className="lp-foot"><span className="lp-foot-word"><Activity size={18}/>YAZZY</span><p>{t('footerNote')}</p><a href="#top">{t('backToTop')}</a></footer>
 

@@ -1,6 +1,8 @@
 # Yazzy
 
-Vehicle telemetry, trip and fuel analysis, evidence-backed trends, and an independent simulated fleet. React web, Expo mobile with Swift/Kotlin BLE recorders, FastAPI, SQLAlchemy, PostgreSQL and Celery/Redis.
+Yazzy is a car app for read-only OBD-II diagnostics, trip and fuel tracking, and service history. It also includes a separate simulated fleet. [Visit the official Yazzy car app site](https://yazzy-navy.vercel.app/).
+
+The stack uses React, Expo with Swift/Kotlin BLE recorders, FastAPI, SQLAlchemy, PostgreSQL and Celery/Redis.
 
 **You can use the complete browser demonstration without car data.** The personal garage contains an empty real-car record. The fictional fleet uses a separate tenant and labels simulated telemetry, findings, advisor responses and exports.
 
@@ -42,6 +44,8 @@ Compose definitions are included; the full Docker deployment was not run in the 
 
 ## Host it for free
 To use the app with your laptop closed, it runs on Railway (API and database) and Vercel (web): see [docs/HOSTING.md](docs/HOSTING.md).
+
+After a web release, follow the [search indexing checklist](docs/SEARCH.md).
 
 ## Android APK
 Build a standalone APK that talks to the hosted API (no PC needed once installed):

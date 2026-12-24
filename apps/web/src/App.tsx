@@ -4,6 +4,7 @@ import {Activity,ArrowDownToLine,ArrowRight,ArrowUpRight,Bell,Car,ChartNoAxesCom
 import {api,ApiError,date,fmt,patch,post,setCsrf} from './api';
 
 import Landing from './Landing';
+import type {Lang} from './landing/i18n';
 import {BusinessReport, Diagnostics, Emulator, GarageReport, TripReport, SparkChart, type CarRecord} from './Garage';
 
 type Vehicle=CarRecord & {id:string;name:string;make:string;model:string;year:number;origin:string;state:string;healthState:string;findingCount:number;speed:number|null;rpm:number|null;lastObservedAt:number|null;lastReceivedAt:number|null;position:any;totals:any;capabilities:any;version:number};
@@ -89,7 +90,7 @@ function VehicleStrip({vehicle:v,vehicles,onSelect}:{vehicle:Vehicle;vehicles:Ve
  </div>
 }
 
-export default function App(){
+export default function App({lang}:{lang:Lang}){
  const qc=useQueryClient();const [tab,setTab]=useState('Overview'),[selected,setSelected]=useState<string|null>(null),[search,setSearch]=useState(''),[modal,setModal]=useState<string|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[scenario,setScenario]=useState('DRIFT_HISTORY');
  const me=useQuery({queryKey:['me'],queryFn:async()=>{const m=await api('/auth/me');setCsrf(m.csrfToken||'');return m;}});
  const config=useQuery({queryKey:['config'],queryFn:()=>api('/auth/config')});
@@ -122,7 +123,7 @@ export default function App(){
  async function startSimulation(){await action(async()=>{let r=run;if(r)await post(`/simulation/runs/${r.id}/control`,{action:'RESET'});r=await post('/simulation/runs',{scenario,seed:42,vehicles:12,speed:30});await post(`/simulation/runs/${r.id}/tick?history=true`);},'Scenario queued. The worker will process its telemetry.');}
  async function exportReport(){if(!vehicles.length)return;await action(async()=>{const {jobId}=await post('/exports',{vehicleIds:vehicles.map(v=>v.id)});for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,500));const job=await api('/jobs/'+jobId);if(job.status==='COMPLETED'){const a=document.createElement('a');a.href='/api/v1/exports/'+jobId+'/download';a.click();return;}if(job.status==='FAILED')throw new Error('Export failed');}throw new Error('Export is still queued. Check that the worker is running.');},'Report downloaded');}
 
- if(!me.data)return <Landing config={config.data} error={error} busy={busy||me.isPending}
+ if(!me.data)return <Landing lang={lang} config={config.data} error={error} busy={busy||me.isPending}
    signIn={(email,password)=>enter('/auth/login?browser=true',{email,password})}
    openFleet={password=>enter('/auth/demo?mode=fleet',{},password)}/>;
 

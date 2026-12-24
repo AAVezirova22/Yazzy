@@ -8,11 +8,11 @@ const en = {
   secFinder: 'Find your OBD',
   myGarage: 'My garage',
   demo: 'Explore the demo fleet',
-  heroLine: 'Your car, read by your phone. Every drive, warning light and service, in one place.',
   scroll: 'Scroll',
 
   // Tour
   tourOverline: 'Inside the app',
+  screenshotLabel: 'Yazzy app, {tab} screen',
   tourTitle: 'Everything your car says, in five tabs.',
   tabHome: 'Home', tabTrips: 'Trips', tabHealth: 'Health', tabDrive: 'Drive', tabMore: 'More',
   homeTitle: 'Your car at a glance',
@@ -32,9 +32,9 @@ const en = {
   healthP3: 'Service history and what is due next',
   driveTitle: 'Live, while you drive',
   driveText: 'This is a simulated BMW 5 Series (G30) on a short drive. With the adapter plugged in, Drive shows the readings the car reports, live: speed, engine speed, temperature, load and fuel use.',
-  driveP1: 'Connects by itself when you start the car',
-  driveP2: 'Records even with the screen off',
-  driveP3: 'Read-only: Yazzy never changes anything in the car',
+  driveP1: 'Can reconnect to a configured Bluetooth LE adapter',
+  driveP2: 'Screen-off recording depends on phone settings',
+  driveP3: 'Read-only vehicle data',
   moreTitle: 'And the rest',
   moreText: 'Ask the assistant about your car, export a full car report as PDF, keep documents like insurance and inspection, and get a weather alert the evening before frost or storms.',
   moreP1: 'Assistant that answers from your car’s data',
@@ -44,7 +44,7 @@ const en = {
   // Finder
   finderOverline: 'OBD finder',
   finderTitle: 'Find the right OBD for you.',
-  finderText: 'Paste a link to any OBD-II adapter. A free AI model reads the page and checks what matters most: does it sleep by itself when the car is off, so it can stay plugged in without draining the battery? Then Bluetooth LE, app lock and price. If there is a better or cheaper one, you will see it.',
+  finderText: 'Paste an OBD-II adapter listing to check its advertised Bluetooth LE support, automatic sleep, third-party app access, and price. The finder flags missing details and can suggest alternatives.',
   finderLink: 'Link to the adapter',
   finderLinkPlaceholder: 'https://… shop page of the adapter',
   finderPrice: 'Price (optional)',
@@ -129,10 +129,10 @@ const bg: Record<Key, string> = {
   secFinder: 'Намери своя OBD',
   myGarage: 'Моят гараж',
   demo: 'Разгледай демо автопарка',
-  heroLine: 'Колата ви, прочетена от телефона. Всяко пътуване, предупредителна лампа и сервиз на едно място.',
   scroll: 'Надолу',
 
   tourOverline: 'В приложението',
+  screenshotLabel: 'Приложението Yazzy, екран „{tab}“',
   tourTitle: 'Всичко, което колата казва, в пет раздела.',
   tabHome: 'Начало', tabTrips: 'Пътувания', tabHealth: 'Здраве', tabDrive: 'Шофиране', tabMore: 'Още',
   homeTitle: 'Колата ви с един поглед',
@@ -152,9 +152,9 @@ const bg: Record<Key, string> = {
   healthP3: 'История на сервиза и какво предстои',
   driveTitle: 'На живо, докато карате',
   driveText: 'Това е симулирано BMW 5 серия (G30) на кратко пътуване. С включен адаптер Шофиране показва на живо данните, които колата подава: скорост, обороти, температура, натоварване и разход.',
-  driveP1: 'Свързва се сам, когато запалите колата',
-  driveP2: 'Записва дори при изключен екран',
-  driveP3: 'Само чете: Yazzy никога не променя нищо в колата',
+  driveP1: 'Може да се свърже отново с настроен Bluetooth LE адаптер',
+  driveP2: 'Записът при изключен екран зависи от настройките на телефона',
+  driveP3: 'Чете данни от автомобила',
   moreTitle: 'И всичко останало',
   moreText: 'Питайте асистента за колата, изтеглете пълен доклад в PDF, пазете документи като застраховка и преглед и получавайте предупреждение вечерта преди слана или буря.',
   moreP1: 'Асистент, който отговаря по данните на колата ви',
@@ -163,7 +163,7 @@ const bg: Record<Key, string> = {
 
   finderOverline: 'OBD търсачка',
   finderTitle: 'Намерете правилния OBD за вас.',
-  finderText: 'Поставете линк към който и да е OBD-II адаптер. Безплатен AI модел чете страницата и проверява най-важното: заспива ли сам, когато колата е изключена, за да стои включен без да изтощава акумулатора? После Bluetooth LE, обвързване с приложение и цена. Ако има по-добър или по-евтин, ще го видите.',
+  finderText: 'Поставете линк към обява за OBD-II адаптер. Търсачката проверява посочените данни за Bluetooth LE, автоматично заспиване, работа с приложения на трети страни и цена. Тя отбелязва липсващите данни и може да предложи алтернативи.',
   finderLink: 'Линк към адаптера',
   finderLinkPlaceholder: 'https://… страница на адаптера в магазин',
   finderPrice: 'Цена (по желание)',
@@ -238,15 +238,3 @@ const bg: Record<Key, string> = {
 
 export type Lang = 'bg' | 'en';
 export const copy: Record<Lang, Record<Key, string>> = {en, bg};
-
-export function initialLang(): Lang {
-  try {
-    const saved = localStorage.getItem('yazzy.lang');
-    if (saved === 'bg' || saved === 'en') return saved;
-  } catch { /* storage blocked: fall back to the browser's language */ }
-  return navigator.language?.toLowerCase().startsWith('bg') ? 'bg' : 'en';
-}
-
-export function saveLang(lang: Lang) {
-  try { localStorage.setItem('yazzy.lang', lang); } catch { /* not essential */ }
-}

@@ -1,8 +1,20 @@
-import React from 'react';
-import {createRoot} from 'react-dom/client';
-import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import App from './App';
+import {StrictMode} from 'react';
+import {createRoot, hydrateRoot} from 'react-dom/client';
+import WebApp from './WebApp';
+import {guideNames, pagePath} from './public-site/content';
+import {GuidePage, MissingPage} from './public-site/PublicPages';
 import './style.css';
 import './studio.css';
-const client=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
-createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);
+
+const path = window.location.pathname.replace(/\/$/, '') || '/';
+const lang = path === '/bg' || path.startsWith('/bg/') ? 'bg' : 'en';
+const guide = guideNames.find(name => pagePath(lang, name) === path);
+const root = document.getElementById('root')!;
+const app = <StrictMode>{guide ? <GuidePage lang={lang} page={guide}/>
+  : path === pagePath(lang) ? <WebApp lang={lang}/> : <MissingPage/>}</StrictMode>;
+
+if (root.hasChildNodes()) hydrateRoot(root, app);
+else {
+  document.documentElement.lang = lang;
+  createRoot(root).render(app);
+}

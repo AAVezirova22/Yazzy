@@ -2,18 +2,14 @@ import {useEffect, useRef, useState} from 'react';
 import {Activity, BatteryFull, Bluetooth, CloudUpload, Fuel, Gauge, Home, LayoutGrid, Link2, Map as MapIcon, Route, Signal, Thermometer, TriangleAlert, Wifi} from 'lucide-react';
 import type {Key} from './i18n';
 import {DriveScene, useDrive} from './car';
+import home from '../assets/screens/home.webp';
+import trips from '../assets/screens/trips.webp';
+import health from '../assets/screens/health.webp';
+import more from '../assets/screens/more.webp';
 
 // Real screenshots from the Android app (Toyota Yaris test car). Android's own status and navigation bars are
 // cropped off; the plate is a sample and the VIN is hidden.
-const SHOTS = {
-  home: new URL('../assets/screens/home.webp', import.meta.url).href,
-  trips: new URL('../assets/screens/trips.webp', import.meta.url).href,
-  health: new URL('../assets/screens/health.webp', import.meta.url).href,
-  more: new URL('../assets/screens/more.webp', import.meta.url).href,
-};
-
-// Fetch them up front so the hero's first swap never shows an empty screen.
-if (typeof window !== 'undefined') Object.values(SHOTS).forEach(src => { new Image().src = src; });
+const SHOTS = {home, trips, health, more};
 
 export type Tab = 'home' | 'trips' | 'health' | 'drive' | 'more';
 export const TABS: {key: Tab; label: Key; icon: typeof Home}[] = [
@@ -73,12 +69,13 @@ export function DriveScreen({t, live = true}: {t: T; live?: boolean}) {
 }
 
 /** One app screen inside a phone. `onSelect` makes the screen's tab bar switch tabs, as in the app. */
-export function AppScreen({t, tab, onSelect, live}: {t: T; tab: Tab; onSelect?: (tab: Tab) => void; live?: boolean}) {
+export function AppScreen({t, tab, onSelect, live, priority}: {t: T; tab: Tab; onSelect?: (tab: Tab) => void; live?: boolean; priority?: boolean}) {
   return <div className="ap">
     <StatusBar/>
     {tab === 'drive'
       ? <><div className="ap-scroll"><DriveScreen t={t} live={live}/></div><TabBar t={t} active={tab}/></>
-      : <img className="ap-shot" src={SHOTS[tab]} alt="" draggable={false} decoding="async"/>}
+      : <img className="ap-shot" src={SHOTS[tab]} alt={onSelect ? t('screenshotLabel').replace('{tab}', t(TABS.find(item => item.key === tab)!.label)) : ''}
+        width={780} height={1567} draggable={false} decoding="async" loading={onSelect ? 'lazy' : 'eager'} fetchPriority={priority ? 'high' : undefined}/>}
     {onSelect && <div className="ap-tab-hits">{TABS.map(x => <button key={x.key} type="button" tabIndex={-1} aria-label={t(x.label)} onClick={() => onSelect(x.key)}/>)}</div>}
   </div>;
 }

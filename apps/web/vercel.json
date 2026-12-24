@@ -4,6 +4,8 @@
   "installCommand": "cd ../.. && npm ci --ignore-scripts --no-audit --no-fund",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "cleanUrls": true,
+  "trailingSlash": false,
   "rewrites": [
     {
       "source": "/api/:path*",
@@ -12,10 +14,6 @@
     {
       "source": "/health",
       "destination": "https://yazzy-api-production.up.railway.app/health"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
     }
   ],
   "headers": [
@@ -35,6 +33,14 @@
           "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'"
         }
       ]
+    },
+    {
+      "source": "/api/:path*",
+      "headers": [{"key": "X-Robots-Tag", "value": "noindex"}]
+    },
+    {
+      "source": "/health",
+      "headers": [{"key": "X-Robots-Tag", "value": "noindex"}]
     }
   ]
 }

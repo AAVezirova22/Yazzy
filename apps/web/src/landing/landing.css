@@ -23,9 +23,10 @@
 .lp-top>*{pointer-events:auto}
 .lp-top-actions{display:flex;gap:8px}
 .lp-lang{display:inline-flex;gap:2px;padding:5px;border-radius:999px;background:rgba(240,235,228,.92);box-shadow:0 1px 2px rgba(0,0,0,.08),0 10px 28px -12px rgba(0,0,0,.45);backdrop-filter:blur(10px)}
-.lp-lang button{width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:#968f87;font-size:12.5px;font-weight:800;letter-spacing:.08em;transition:background-color .2s var(--lp-ease),color .2s var(--lp-ease)}
-.lp-lang button:hover{color:#3b342e}
-.lp-lang button.on{background:#17120f;color:#f5f1ea}
+.lp .lp-lang a{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:#5d5750;text-decoration:none;font-size:12.5px;font-weight:800;letter-spacing:.08em}
+.lp .lp-lang a:hover{background:#ded8d0}
+.lp .lp-lang a:focus-visible{outline-color:#17120f}
+.lp .lp-lang a[aria-current]{background:#17120f;color:#f5f1ea}
 .lp-solid,.lp-ghost{height:40px;border-radius:999px;padding:0 18px;font-size:13.5px;font-weight:700;display:inline-flex;align-items:center;gap:8px;transition:transform .15s var(--lp-ease),background-color .2s}
 .lp-solid{border:0;background:#17120f;color:var(--lp-paper)}
 .lp-ghost{border:1px solid rgba(255,255,255,.28);background:rgba(23,18,15,.18);color:var(--lp-paper);backdrop-filter:blur(10px)}
@@ -47,11 +48,10 @@
 
 /* ---------- Hero ---------- */
 .lp-hero{position:relative;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:clamp(84px,11vh,120px) 24px 64px;overflow:hidden}
-.lp-word{margin:0;font-size:clamp(72px,15vw,232px);font-weight:800;line-height:.8;letter-spacing:-.055em;display:flex;user-select:none;
-  background:linear-gradient(180deg,#f6f3ee 20%,rgba(246,243,238,.18) 92%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.lp-word span{display:inline-block;animation:lp-letter 1.1s var(--lp-ease) calc(.15s + var(--i) * 70ms) both;background:inherit;-webkit-background-clip:text;background-clip:text}
-@keyframes lp-letter{from{opacity:0;translate:0 35%}}
-.lp-hero-line{position:absolute;left:max(24px,5vw);bottom:64px;max-width:280px;margin:0;font-size:14px;line-height:1.55;color:var(--lp-muted);animation:lp-fade 1s var(--lp-ease) 1.4s both}
+.lp-hero-heading{margin:0}
+.lp-word{display:block;text-transform:uppercase;font-size:clamp(72px,15vw,232px);font-weight:800;line-height:.8;letter-spacing:-.055em;user-select:none;
+  background:linear-gradient(180deg,#f6f3ee 20%,rgba(246,243,238,.45) 92%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lp-hero-line{position:absolute;left:max(24px,5vw);bottom:64px;max-width:280px;margin:0;font-size:clamp(16px,1.8vw,22px);line-height:1.25;color:var(--lp-paper);z-index:3}
 @keyframes lp-fade{from{opacity:0;translate:0 10px}}
 .lp-scroll{position:absolute;bottom:26px;left:50%;translate:-50% 0;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--lp-faint);text-decoration:none;z-index:2}
 .lp-scroll svg{animation:lp-bob 2s ease-in-out infinite}
@@ -61,8 +61,7 @@
 .hero-stage{position:relative;z-index:2;margin-top:clamp(-80px,-4vw,-24px)}
 /* usePhoneTilt sways .hero-tilt and tilts it toward the mouse. */
 .hero-tilt{transform-style:preserve-3d;will-change:transform}
-.hero-float{position:relative;animation:lp-rise 1.6s var(--lp-ease) .55s both}
-@keyframes lp-rise{from{opacity:0;translate:0 140px;scale:.9}}
+.hero-float{position:relative}
 .hero-shadow{position:absolute;left:12%;right:12%;bottom:-34px;height:40px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.42),transparent);filter:blur(6px);animation:lp-fade 1.6s var(--lp-ease) .9s both}
 .hero-chip{position:absolute;display:flex;align-items:center;gap:8px;padding:11px 16px;border-radius:16px;background:rgba(250,248,245,.94);color:#14110f;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 18px 40px -14px rgba(0,0,0,.45);transform:translateZ(60px);animation:lp-pop .8s var(--lp-ease) both}
 .hero-chip svg{color:var(--lp-blue)}
@@ -235,7 +234,7 @@
 }
 @media (max-width:720px){
   .lp-top{padding:14px 16px}
-  .lp-lang button{width:36px;height:36px}
+  .lp .lp-lang a{width:36px;height:36px}
   .lp-ghost span{display:none}
   .lp-ghost{width:40px;padding:0;justify-content:center}
   .lp-dots{right:10px}
@@ -243,7 +242,7 @@
   .lp-dot-line{height:30px;margin:6px 0}
   .lp-dot-label{display:none}
   .lp-hero{padding-top:96px}
-  .lp-hero-line{position:static;margin:18px auto 0;text-align:center;max-width:320px;font-size:14px}
+  .lp-hero-line{display:block;position:static;margin:18px auto 0;text-align:center;max-width:320px;font-size:14px}
   .hero-stage{margin-top:28px}
   .hero-chip{font-size:12px;padding:8px 11px;border-radius:12px}
   .hero-chip.c1{left:-26px;top:16%}.hero-chip.c2{right:-30px;top:44%}.hero-chip.c3{display:none}
@@ -256,7 +255,7 @@
   .lp-foot{flex-direction:column;align-items:flex-start;gap:10px;padding:24px 16px 32px}
 }
 @media (prefers-reduced-motion:reduce){
-  .lp-word span,.hero-float,.hero-chip,.hero-shadow,.lp-hero-line,.lp-tour-detail,.lp-result,.tour-screen{animation:none}
+  .hero-chip,.hero-shadow,.lp-tour-detail,.lp-result,.tour-screen{animation:none}
   .hero-screen.in,.hero-screen.out{animation:lp-fadein .3s linear both}
   .hero-screen.out{animation:none}
   .hero-screen.in .ap-shot,.hero-screen.in .ap-page{animation:none}

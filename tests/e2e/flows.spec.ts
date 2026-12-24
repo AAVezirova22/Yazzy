@@ -60,7 +60,7 @@ test('personal garage reads phone telemetry and saves vehicle and fuel',async({p
    sequenceStart:0,source:'MOBILE_OBD',platform:'ANDROID',samples
  }});
  expect(upload.status()).toBe(202);
- await page.goto('/');await page.getByRole('button',{name:'Open my garage'}).click();
+ await page.goto('/');await page.getByRole('button',{name:'My garage',exact:true}).click();
  await page.getByLabel('Email',{exact:true}).fill(email);
  await page.getByLabel('Password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
@@ -111,8 +111,9 @@ test('mobile viewport has no horizontal overflow',async({page})=>{
 
 test('vehicle emulator records a fault and a drive, then retains the diagnostic history',async({page})=>{
   await page.goto('/');
-  await page.getByRole('link',{name:'Adapter guide'}).click();
-  await expect(page.getByRole('link',{name:'Buy from Vgate'})).toHaveAttribute('href',/vgatemall/);
+  await page.getByRole('link',{name:'How to choose an OBD-II adapter for Yazzy'}).click();
+  await expect(page.getByRole('heading',{name:'How to choose an OBD-II adapter for Yazzy'})).toBeVisible();
+  await page.getByRole('link',{name:'Check an adapter with the OBD Finder'}).click();
   await page.getByRole('button',{name:'Explore the demo fleet'}).click();
   await page.getByRole('button',{name:'Health & alerts',exact:true}).click();
   await page.getByLabel('Selected vehicle').selectOption({index:1});
@@ -143,8 +144,8 @@ test('landing page fits mobile with reduced motion and keyboard sign-in',async({
  await page.setViewportSize({width:360,height:780});
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.goto('/');
- await expect(page.getByRole('heading',{level:1})).toHaveText('Your car,in focus.');
- const artwork=page.locator('.studio-art img');
+ await expect(page.getByRole('heading',{level:1})).toHaveText('Yazzy OBD-II car diagnostics and trip tracking');
+ const artwork=page.locator('.hero-screen.first img');
  await expect(artwork).toBeVisible();
  expect(await artwork.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
