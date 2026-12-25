@@ -13,7 +13,7 @@ from yazzy.infrastructure.models import (
     Vehicle,
 )
 from yazzy.modules.intelligence.domain import trim_finding, warm_idle_trim
-from yazzy.modules.trips.domain import Observation, metrics, segment
+from yazzy.modules.trips.domain import CALCULATION_VERSION, Observation, metrics, segment
 
 
 def stable_id(*parts):
@@ -301,6 +301,7 @@ def reconcile(db, tenant_id, vehicle_id, run_id=None, ranges=None):
                     detected_at=span["detected"],
                     status=span["status"],
                     metrics=calc,
+                    calculation_version=CALCULATION_VERSION,
                 )
             )
         windows.append(

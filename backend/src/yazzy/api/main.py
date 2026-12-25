@@ -27,6 +27,7 @@ from yazzy.api.schemas import (
     PrivacyInput,
     QuoteInput,
     RebuildInput,
+    TripFuelLogInput,
     TripView,
     VehicleInput,
     VehiclePatch,
@@ -53,6 +54,7 @@ from yazzy.infrastructure.models import (
     Sample,
     SimulationRun,
     Trip,
+    TripFuelLog,
     Vehicle,
     WorkOrder,
     uid,
@@ -61,7 +63,14 @@ from yazzy.modules.advisor.model import model_client
 from yazzy.modules.advisor.service import answer, review_quote
 from yazzy.modules.fleet.devices import create_assignment, lock_device
 from yazzy.modules.fleet.service import overview, serialize
-from yazzy.modules.fuel.service import full_tanks, load_history, trip_estimates
+from yazzy.modules.fuel.service import (
+    LOGGABLE,
+    fuel_totals,
+    full_tanks,
+    load_history,
+    trip_estimates,
+    uses_liquid_fuel,
+)
 from yazzy.modules.identity.policy import (
     audit,
     authenticate,
@@ -76,7 +85,6 @@ from yazzy.modules.identity.policy import (
 )
 from yazzy.modules.telemetry.contracts import SIGNALS, TelemetryBatch
 from yazzy.modules.telemetry.service import ingest
-from yazzy.modules.trips.domain import aggregate
 from yazzy.modules.trips.service import recent_ranges
 
 logger = logging.getLogger("yazzy.api")
@@ -102,7 +110,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.allowed_web_origins),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allow_headers=[
         "Content-Type",
         "Authorization",
@@ -449,7 +457,7 @@ def patch_vehicle(
     if ctx.business_only and "category" in data.model_fields_set and data.category != "BUSINESS":
         fail("ROLE_ACCESS_DENIED", 403)
     # An archived (possibly erased) vehicle must not get documents or a car report written back by a stale client.
-    if v.archived and data.model_fields_set & {"documents", "profile"}:
+    if v.archived and data.model_fields_set & {"documents", "profile", "engine_displacement_cc"}:
         fail("VEHICLE_ARCHIVED", 409)
     claim_version(db, Vehicle, v, data.version)
     for key, val in data.model_dump(exclude_unset=True).items():
@@ -628,17 +636,17 @@ def trips(
     vehicle_id: str,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    completed: bool = False,
     ctx=Depends(authenticate),
     db=Depends(get_db, scope="function"),
 ):
     car = vehicle(db, ctx, vehicle_id)
+    query = select(Trip).where(Trip.tenant_id == ctx.tenant_id, Trip.vehicle_id == vehicle_id)
+    if completed:
+        query = query.where(Trip.status.in_(LOGGABLE), Trip.end_at.is_not(None))
     rows = list(
         db.scalars(
-            select(Trip)
-            .where(Trip.tenant_id == ctx.tenant_id, Trip.vehicle_id == vehicle_id)
-            .order_by(Trip.start_at.desc(), Trip.id)
-            .offset(offset)
-            .limit(limit)
+            query.order_by(Trip.start_at.desc(), Trip.id).offset(offset).limit(limit)
         )
     )
     estimates = trip_estimates(db, car, rows, time.time())
@@ -651,6 +659,57 @@ def trip_detail(trip_id: str, ctx=Depends(authenticate), db=Depends(get_db, scop
     car = vehicle(db, ctx, trip.vehicle_id)
     (fuel,) = trip_estimates(db, car, [trip], time.time())
     return {**serialize(trip), "fuelEstimate": fuel}
+
+
+def lock_trip_for_fuel(db, ctx, trip_id):
+    trip = scoped(db, Trip, ctx, trip_id)
+    require_role(ctx)
+    # Reconciliation takes the same vehicle lock before replacing trip rows.
+    car = db.scalar(
+        vehicle_scope(select(Vehicle).where(Vehicle.id == trip.vehicle_id), ctx)
+        .with_for_update().execution_options(populate_existing=True)
+    )
+    if car is None or car.archived or not uses_liquid_fuel(car):
+        fail("TRIP_FUEL_NOT_AVAILABLE", 409)
+    trip = db.get(Trip, trip_id, populate_existing=True)
+    if trip is None:
+        fail("RESOURCE_NOT_FOUND", 404)
+    return car, trip
+
+
+@app.put("/api/v1/trips/{trip_id}/fuel-log", response_model=TripView)
+def save_trip_fuel(
+    trip_id: str, data: TripFuelLogInput, ctx=Depends(authenticate),
+    db=Depends(get_db, scope="function"),
+):
+    car, trip = lock_trip_for_fuel(db, ctx, trip_id)
+    if trip.status not in LOGGABLE or trip.run_id is not None or trip.end_at is None:
+        fail("TRIP_FUEL_NOT_AVAILABLE", 409)
+    if (trip.start_at, trip.end_at) != (data.start_at, data.end_at):
+        fail("TRIP_FUEL_BOUNDS_CHANGED", 409)
+    log = db.get(TripFuelLog, trip.id)
+    if log is None:
+        log = TripFuelLog(id=trip.id, tenant_id=car.tenant_id, vehicle_id=car.id)
+        db.add(log)
+    if (log.start_at, log.end_at, log.litres) != (data.start_at, data.end_at, data.litres):
+        log.start_at, log.end_at, log.litres = data.start_at, data.end_at, data.litres
+        db.flush()
+        audit(db, ctx, "TRIP_FUEL_LOG_SAVED", trip.id)
+    (fuel,) = trip_estimates(db, car, [trip], time.time())
+    return {**serialize(trip), "fuelEstimate": fuel}
+
+
+@app.delete("/api/v1/trips/{trip_id}/fuel-log", status_code=204)
+def delete_trip_fuel(trip_id: str, ctx=Depends(authenticate), db=Depends(get_db, scope="function")):
+    car, trip = lock_trip_for_fuel(db, ctx, trip_id)
+    removed = db.execute(
+        delete(TripFuelLog).where(
+            TripFuelLog.id == trip.id, TripFuelLog.tenant_id == car.tenant_id,
+            TripFuelLog.vehicle_id == car.id,
+        )
+    )
+    if removed.rowcount:
+        audit(db, ctx, "TRIP_FUEL_LOG_DELETED", trip.id)
 
 
 @app.post("/api/v1/trips/{trip_id}/corrections", status_code=202)
@@ -793,7 +852,7 @@ def fuel_report(
         )
     )
     return {
-        **aggregate(list(db.scalars(query.limit(5000)))),
+        **fuel_totals(db, v, list(db.scalars(query.limit(5000))), time.time()),
         "purchasedLitres": sum(e.litres for e in entries),
         "tankIntervals": [
             {

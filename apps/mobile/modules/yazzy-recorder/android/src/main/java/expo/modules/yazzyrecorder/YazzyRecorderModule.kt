@@ -152,6 +152,7 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
  private var nextScanAt=0L
  private val RESCAN_MS=30000L
  private var pollIndex=0
+ private var afterReport=false
  private var inFlight:String?=null
  private var sentAt=0L
  private var buffer=""
@@ -280,12 +281,15 @@ class RecorderManager private constructor(private val context:Context):Bluetooth
    setup=ArrayDeque(ElmDecoder.setup.filter{it.startsWith("01")});nextScanAt=SystemClock.elapsedRealtime()+RESCAN_MS}
   if(setup.isEmpty()&&identify.isEmpty()&&supported.isNotEmpty()&&SystemClock.elapsedRealtime()>=nextReportAt){identify=ArrayDeque(ElmDecoder.identify(supported,full=nextReportAt==0L));nextReportAt=SystemClock.elapsedRealtime()+180000}
   if(setup.isEmpty()&&identify.isEmpty()&&SystemClock.elapsedRealtime()>=nextHybridAt&&("0C" in supported||"0D" in supported)&&ElmDecoder.asksHybrid(profile)){identify=ArrayDeque(ElmDecoder.hybridReads);nextHybridAt=SystemClock.elapsedRealtime()+60000}
-  val command=if(setup.isNotEmpty())setup.removeFirst()else if(identify.isNotEmpty())identify.removeFirst()else{
-   val polls=ElmDecoder.pids.filter{it in supported};if(polls.isEmpty()){error="No supported PIDs detected";return}
-   // Speed and RPM drive trip detection, so they are polled every cycle; the remaining PIDs rotate in between.
-   val fast=ElmDecoder.fastPids.filter{it in supported};val slow=polls.filter{it !in fast}
-   val n=pollIndex++;val slot=n%(fast.size+1)
-   "01"+(if(fast.isNotEmpty()&&(slot<fast.size||slow.isEmpty()))fast[slot%fast.size] else slow[(n/(fast.size+1))%slow.size])}
+  val command=if(setup.isNotEmpty())setup.removeFirst()else if(identify.isNotEmpty()&&
+   (!afterReport||headerMoved||identify.first() in ElmDecoder.hybridReads||supported.none{it in ElmDecoder.pids})){
+   afterReport=true;identify.removeFirst()
+  }else{
+   afterReport=false
+   val pid=ElmDecoder.nextPoll(supported,pollIndex)?:run{error="No supported PIDs detected";return}
+   pollIndex++
+   "01"+pid
+  }
   if(!ElmDecoder.allowed(command))return;if(command.startsWith("ATSH")&&command!="ATSH7DF")headerMoved=true;inFlight=command;sentAt=SystemClock.elapsedRealtime();ch.writeType=if(ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE!=0)BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;ch.value=(command+"\r").toByteArray(Charsets.US_ASCII);if(gatt?.writeCharacteristic(ch)!=true){inFlight=null;error="GATT write failed"}
  }
  override fun onLocationChanged(fix:Location){if(!recording||(!connected&&SystemClock.elapsedRealtime()-lastObdAt>20000))return

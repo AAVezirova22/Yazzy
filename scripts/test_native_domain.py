@@ -36,6 +36,10 @@ with tempfile.TemporaryDirectory(prefix="yazzy-native-") as directory:
             'precondition(!ElmDecoder.allowed("ATZ\\r04"))',
             'precondition(ElmDecoder.decode("41 0C 1A F8",command:"010C").first?.1==1726)',
             'precondition(ElmDecoder.decode("41 0C 1A ZZ F8",command:"010C").isEmpty)',
+            'let mapPids:Set<String>=["0C","0D","05","06","07","0B","0F","11","04"]',
+            'precondition((0..<4).map{ElmDecoder.nextPoll(supported:mapPids,index:$0)!}==["0D","0C","0B","0F"])',
+            'precondition(ElmDecoder.decode("41 0B 32",command:"010B").first?.1==50)',
+            'precondition(ElmDecoder.decode("41 0F 41",command:"010F").first?.1==25)',
             'print("Swift fixtures and decoder checks passed")',
         ]
         (d / "main.swift").write_text("\n".join(statements))

@@ -12,6 +12,7 @@ class VehicleInput(Contract):
     model: str = Field(default="", max_length=60)
     year: int | None = Field(default=None, ge=1950, le=2100)
     fuel_type: Literal["PETROL", "DIESEL", "ELECTRIC", "LPG"] = "PETROL"
+    engine_displacement_cc: int | None = Field(default=None, ge=200, le=12000)
     powertrain: Literal["ICE", "HYBRID", "EV"] = "ICE"
     odometer_km: float | None = Field(default=None, ge=0)
     category: Literal["PERSONAL", "BUSINESS"] = "PERSONAL"
@@ -24,6 +25,7 @@ class VehiclePatch(Contract):
     model: str | None = Field(default=None, max_length=60)
     year: int | None = Field(default=None, ge=1950, le=2100)
     fuel_type: Literal["PETROL", "DIESEL", "ELECTRIC", "LPG"] | None = None
+    engine_displacement_cc: int | None = Field(default=None, ge=200, le=12000)
     powertrain: Literal["ICE", "HYBRID", "EV"] | None = None
     odometer_km: float | None = Field(default=None, ge=0, le=1e8)
     archived: bool | None = None
@@ -87,6 +89,13 @@ class FuelCalibration(Contract):
     interval_count: int
     maf_interval_count: int
     maf_factor: float | None
+    speed_density_interval_count: int = 0
+
+
+class TripFuelLogInput(Contract):
+    litres: float = Field(gt=0, le=500)
+    start_at: float
+    end_at: float
 
 
 class FuelPrice(Contract):
@@ -100,9 +109,20 @@ class TripFuelEstimate(Contract):
     litres: float | None
     litres_per100_km: float | None
     source: Literal[
-        "VALIDATED_COUNTER", "ECU_RATE", "MAF_ESTIMATE_PETROL", "CALIBRATED_MAF", "TANK_TO_TANK_DISTANCE"
+        "VALIDATED_COUNTER",
+        "ECU_RATE",
+        "TRIP_LOG",
+        "MAF_ESTIMATE_PETROL",
+        "CALIBRATED_MAF",
+        "SPEED_DENSITY_PETROL",
+        "CALIBRATED_SPEED_DENSITY",
+        "TANK_TO_TANK_DISTANCE",
+        "TRIP_LOG_DISTANCE",
     ] | None
     calibration: FuelCalibration | None
+    logged_litres: float | None = None
+    calibration_trip_count: int = 0
+    coverage: float = 0
     price: FuelPrice | None
     cost: float | None
 

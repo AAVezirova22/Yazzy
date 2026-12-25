@@ -740,6 +740,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trips/{trip_id}/fuel-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Trip Fuel */
+        put: operations["save_trip_fuel_api_v1_trips__trip_id__fuel_log_put"];
+        post?: never;
+        /** Delete Trip Fuel */
+        delete: operations["delete_trip_fuel_api_v1_trips__trip_id__fuel_log_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vehicles": {
         parameters: {
             query?: never;
@@ -1167,6 +1185,11 @@ export interface components {
             mafFactor: number | null;
             /** Mafintervalcount */
             mafIntervalCount: number;
+            /**
+             * Speeddensityintervalcount
+             * @default 0
+             */
+            speedDensityIntervalCount: number;
             /** Toat */
             toAt: number;
         };
@@ -1504,15 +1527,36 @@ export interface components {
         /** TripFuelEstimate */
         TripFuelEstimate: {
             calibration: components["schemas"]["FuelCalibration"] | null;
+            /**
+             * Calibrationtripcount
+             * @default 0
+             */
+            calibrationTripCount: number;
             /** Cost */
             cost: number | null;
+            /**
+             * Coverage
+             * @default 0
+             */
+            coverage: number;
             /** Litres */
             litres: number | null;
             /** Litresper100Km */
             litresPer100Km: number | null;
+            /** Loggedlitres */
+            loggedLitres?: number | null;
             price: components["schemas"]["FuelPrice"] | null;
             /** Source */
-            source: ("VALIDATED_COUNTER" | "ECU_RATE" | "MAF_ESTIMATE_PETROL" | "CALIBRATED_MAF" | "TANK_TO_TANK_DISTANCE") | null;
+            source: ("VALIDATED_COUNTER" | "ECU_RATE" | "TRIP_LOG" | "MAF_ESTIMATE_PETROL" | "CALIBRATED_MAF" | "SPEED_DENSITY_PETROL" | "CALIBRATED_SPEED_DENSITY" | "TANK_TO_TANK_DISTANCE" | "TRIP_LOG_DISTANCE") | null;
+        };
+        /** TripFuelLogInput */
+        TripFuelLogInput: {
+            /** Endat */
+            endAt: number;
+            /** Litres */
+            litres: number;
+            /** Startat */
+            startAt: number;
         };
         /** TripView */
         TripView: {
@@ -1561,6 +1605,8 @@ export interface components {
         };
         /** VehicleInput */
         VehicleInput: {
+            /** Enginedisplacementcc */
+            engineDisplacementCc?: number | null;
             /**
              * Fueltype
              * @default PETROL
@@ -1594,6 +1640,8 @@ export interface components {
         VehiclePatch: {
             /** Archived */
             archived?: boolean | null;
+            /** Enginedisplacementcc */
+            engineDisplacementCc?: number | null;
             /** Name */
             name?: string | null;
             /** Servicedueat */
@@ -3051,6 +3099,70 @@ export interface operations {
             };
         };
     };
+    save_trip_fuel_api_v1_trips__trip_id__fuel_log_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trip_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripFuelLogInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_trip_fuel_api_v1_trips__trip_id__fuel_log_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trip_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_vehicles_api_v1_vehicles_get: {
         parameters: {
             query?: {
@@ -3577,6 +3689,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                completed?: boolean;
             };
             header?: never;
             path: {

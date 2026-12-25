@@ -173,9 +173,9 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
     <Tile style={s.half} icon="time-outline" label={t('Moving')} value={minutes(m.movingSeconds||0)}/>
     <Tile style={s.half} icon="hourglass-outline" label={t('Idling')} value={minutes(m.idleEngineSeconds||0)} caption={t('Engine on, standing')}/>
     {m.batteryUsedPct!=null?<Tile style={s.half} icon="flash-outline" tone="green" label={t('Battery used')} value={num(m.batteryUsedPct,0)} unit="%" caption={`${num(m.batteryStartPct,0)}% → ${num(m.batteryEndPct,0)}%`}/>
-    :<Tile style={s.half} icon="leaf-outline" tone="green" label={t('Per 100 km')} value={num(rate)} unit={rate!=null?t('L'):undefined} caption={estimated?fuelSourceLabel(source)??undefined:undefined}/>}
+    :<Tile style={s.half} icon="leaf-outline" tone="green" label={t('Per 100 km')} value={(estimated&&rate!=null?'≈ ':'')+num(rate)} unit={rate!=null?t('L'):undefined} caption={estimated?fuelSourceLabel(source)??undefined:undefined}/>}
    </View>
-   {!fuel&&source==='UNAVAILABLE'&&<Text style={[ui.caption,{marginBottom:14}]}>{t('Fuel unavailable: this car reports neither its fuel rate nor, for a petrol engine, its air flow and fuel trims, so nothing is estimated.')}</Text>}
+   {!fuel&&source==='UNAVAILABLE'&&<Text style={[ui.caption,{marginBottom:14}]}>{t('There is not enough fuel data or calibrated distance for this trip.')}</Text>}
 
    <View style={ui.card}>
     <View style={[ui.row,{justifyContent:'space-between',marginBottom:6}]}>
@@ -223,8 +223,10 @@ export function TripDetail({trip,vehicleId,vehicleName,vinModel,call,onClose}:Pr
 
 function FuelCost({estimate,coverage,active}:{estimate:TripFuelEstimate;coverage?:number;active:boolean}){
  const amount=tripFuelCost(estimate),source=fuelSourceLabel(estimate.source),price=fuelPriceCaption(estimate.price);
- const calibrated=estimate.source==='CALIBRATED_MAF',tankBased=estimate.source==='TANK_TO_TANK_DISTANCE';
- const intervals=calibrated?estimate.calibration?.mafIntervalCount:estimate.calibration?.intervalCount;
+ const intervals=estimate.source==='CALIBRATED_MAF'?estimate.calibration?.mafIntervalCount:
+  estimate.source==='CALIBRATED_SPEED_DENSITY'?estimate.calibration?.speedDensityIntervalCount:
+  estimate.source==='TANK_TO_TANK_DISTANCE'?estimate.calibration?.intervalCount:null;
+ const fuelCoverage=estimate.coverage??coverage;
  return <View style={[ui.card,{gap:6}]}>
   <View style={[ui.row,{justifyContent:'space-between',gap:12}]}>
    <Text style={[ui.title,{flex:1}]}>{t('Estimated fuel cost')}</Text>
@@ -233,7 +235,8 @@ function FuelCost({estimate,coverage,active}:{estimate:TripFuelEstimate;coverage
   {price?<Text style={ui.caption}>{price}</Text>:null}
   {source?<Text style={ui.body}>{source}</Text>:null}
   {intervals?<Text style={ui.caption}>{t('Full-tank intervals used: {n}',{n:intervals})}</Text>:null}
-  {source&&!tankBased&&coverage!=null?<Text style={ui.caption}>{t('Recorded fuel coverage: {n}%',{n:Math.round(coverage*100)})}</Text>:null}
+  {estimate.calibrationTripCount?<Text style={ui.caption}>{t('Measured trips used: {n}',{n:estimate.calibrationTripCount})}</Text>:null}
+  {source&&fuelCoverage!=null?<Text style={ui.caption}>{t('Fuel coverage: {n}%',{n:Math.round(fuelCoverage*100)})}</Text>:null}
   {!amount?<Text style={ui.body}>{t(active?'Fuel cost is available when the trip ends.':!source?
    'There is not enough fuel data or calibrated distance for this trip.':'A fuel purchase within 90 days before this trip is needed to price it.')}</Text>:null}
  </View>;

@@ -107,6 +107,7 @@ class Vehicle(Scoped, Base):
     # Plate, inspection and insurance dates, and the last vignette and fine checks (never the owner's EGN).
     documents: Mapped[dict | None] = mapped_column(JSON)
     fuel_type: Mapped[str] = mapped_column(default="PETROL")
+    engine_displacement_cc: Mapped[int | None]
     powertrain: Mapped[str] = mapped_column(default="ICE")
     origin: Mapped[str] = mapped_column(default="REAL")
     archived: Mapped[bool] = mapped_column(default=False)
@@ -247,6 +248,19 @@ class FuelEntry(Scoped, Base):
     observed_at: Mapped[float]
     idempotency_key: Mapped[str]
     __table_args__ = (UniqueConstraint("tenant_id", "idempotency_key"),)
+
+
+class TripFuelLog(Scoped, Base):
+    __tablename__ = "trip_fuel_logs"
+    # The trip ID is stable across replays. The bounds stop an old measurement
+    # from being reused if a correction changes what the trip contains.
+    vehicle_id: Mapped[str]
+    start_at: Mapped[float]
+    end_at: Mapped[float]
+    litres: Mapped[float]
+    __table_args__ = (
+        Index("trip_fuel_logs_vehicle_time", "tenant_id", "vehicle_id", "start_at"),
+    )
 
 
 class Finding(Scoped, Base):

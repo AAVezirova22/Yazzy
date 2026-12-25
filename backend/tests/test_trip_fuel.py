@@ -1,9 +1,11 @@
 import time
+from datetime import datetime, timezone
 
 import pytest
 
 from yazzy.infrastructure.db import transaction
-from yazzy.infrastructure.models import Trip
+from yazzy.infrastructure.models import Assignment, Trip
+from yazzy.workers.runner import drain
 
 
 @pytest.fixture
@@ -33,7 +35,7 @@ def fuel_data(client):
         )
         assert response.status_code == 201, response.text
 
-    def trip(car, at, distance, fuel=None, method=None, coverage=1, status="CLOSED"):
+    def trip(car, at, distance, fuel=None, method=None, coverage=1, status="CLOSED", density=None):
         with transaction(tenant) as db:
             row = Trip(
                 tenant_id=tenant,
@@ -50,6 +52,8 @@ def fuel_data(client):
                     "fuelLitres": fuel,
                     "fuelMethod": method,
                     "fuelCoverage": coverage if fuel is not None else 0,
+                    "speedDensityLitresPerLitre": density,
+                    "speedDensityCoverage": coverage if density is not None else 0,
                     "distanceCoverage": 1,
                     "durationSeconds": 3600,
                     "coveredDistanceSeconds": 3600,
@@ -191,3 +195,156 @@ def test_tank_average_is_distance_weighted_and_access_is_vehicle_scoped(fuel_dat
     assert covered["litresPer100Km"] == pytest.approx(8 / 0.95)
     assert fleet_client.get(f"/api/v1/trips/{estimate_id}").status_code == 404
     assert fleet_client.get(f"/api/v1/vehicles/{car}/fuel-calibration").status_code == 404
+
+
+@pytest.mark.parametrize("platform", ["IOS", "ANDROID"])
+def test_pressure_only_recording_and_trip_log_recalibrate_all_views(
+    client, enrolled, fleet_client, platform
+):
+    car, device = enrolled
+    vehicle_path = f"/api/v1/vehicles/{car['id']}"
+    start = device["validFrom"] - 600
+    with transaction(car["tenantId"]) as db:
+        db.get(Assignment, device["assignmentId"]).valid_from = start - 1
+
+    def record(session, at, map_kpa, direct=None):
+        samples = []
+        readings = [
+            ("VEHICLE_SPEED", 60, "km/h"),
+            ("ENGINE_RPM", 2400, "rpm"),
+            ("INTAKE_PRESSURE", map_kpa, "kPa"),
+            ("INTAKE_TEMP", 25, "degC"),
+        ]
+        if direct:
+            readings.append(("FUEL_RATE", direct, "L/h"))
+        for i in range(0, 121, 3):
+            for signal, value, unit in readings:
+                samples.append((at + i, signal, value, unit))
+        samples.append((at + 120.5, "USER_STOP", 1, "bool"))
+        response = client.post(
+            "/api/v1/telemetry/batches",
+            headers={"Authorization": "Device " + device["deviceToken"]},
+            json={
+                "batchId": session,
+                "deviceId": device["deviceId"],
+                "assignmentId": device["assignmentId"],
+                "sessionId": session,
+                "sequenceStart": 0,
+                "source": "MOBILE_OBD",
+                "platform": platform,
+                "samples": [
+                    {
+                        "sequence": i,
+                        "signal": signal,
+                        "value": value,
+                        "unit": unit,
+                        "observedAt": datetime.fromtimestamp(t, timezone.utc).isoformat(),
+                    }
+                    for i, (t, signal, value, unit) in enumerate(samples)
+                ],
+            },
+        )
+        assert response.status_code == 202, response.text
+
+    record("pressure-first", start, 45)
+    record("pressure-second", start + 140, 60)
+    record("direct", start + 280, 50, direct=4)
+    drain()
+
+    def trips():
+        response = client.get(f"{vehicle_path}/trips?completed=true")
+        assert response.status_code == 200, response.text
+        return {row["sessionId"]: row for row in response.json()}
+
+    rows = trips()
+    first, later = rows["pressure-first"], rows["pressure-second"]
+    assert first["calculationVersion"] == "trip-fuel-v3"
+    assert first["fuelEstimate"]["litres"] is None
+    assert (
+        client.patch(
+            vehicle_path,
+            json={
+                "version": car["version"],
+                "engineDisplacementCc": 1339,
+            },
+        ).status_code
+        == 200
+    )
+    rows = trips()
+    initial = rows["pressure-first"]["fuelEstimate"]
+    assert initial["source"] == "SPEED_DENSITY_PETROL"
+    expected_air = 45 * 2400 * 0.85 * 1.339 / (120 * 0.28705 * 298.15)
+    assert initial["litres"] == pytest.approx(expected_air * 120 / (14.7 * 745))
+    assert rows["direct"]["fuelEstimate"]["source"] == "ECU_RATE"
+
+    path = f"/api/v1/trips/{first['id']}/fuel-log"
+    measured = initial["litres"] * 1.2
+    bounds = {"startAt": first["startAt"], "endAt": first["endAt"]}
+    body = {**bounds, "litres": measured}
+    assert fleet_client.put(path, json=body).status_code == 404
+    assert client.put(path, json={**body, "endAt": first["endAt"] - 5}).status_code == 409
+    for _ in range(2):
+        response = client.put(path, json=body)
+        assert response.status_code == 200, response.text
+        assert response.json()["fuelEstimate"]["source"] == "TRIP_LOG"
+        assert response.json()["fuelEstimate"]["litres"] == measured
+    later_path = f"/api/v1/trips/{later['id']}"
+    est = client.get(later_path).json()["fuelEstimate"]
+    assert est["source"] == "CALIBRATED_SPEED_DENSITY"
+    assert est["calibrationTripCount"] == 1
+    assert est["litres"] == pytest.approx(measured * initial["coverage"] * 60 / 45)
+    assert trips()["pressure-second"]["fuelEstimate"] == est
+    report = client.get(f"{vehicle_path}/fuel-report").json()
+    assert report["includesEstimates"]
+    assert report["fuelLitres"] == pytest.approx(measured + est["litres"] + 4 * 120 / 3600)
+    assert report["litresPer100Km"] > 0
+
+    assert client.put(path, json={**body, "litres": measured * 0.9}).status_code == 200
+    assert client.get(later_path).json()["fuelEstimate"]["litres"] == pytest.approx(
+        est["litres"] * 0.9
+    )
+    assert client.delete(path).status_code == 204
+    assert client.delete(path).status_code == 204
+    assert client.get(later_path).json()["fuelEstimate"]["source"] == "SPEED_DENSITY_PETROL"
+
+
+def test_trip_log_distance_fallback_and_changed_bounds(client, fuel_data):
+    start, day, vehicle, _purchase, trip, detail, _calibration = fuel_data
+    car = vehicle("Sparse OBD")
+    trained = trip(car, start + day, 100)
+    other = trip(car, start + 2 * day, 50)
+    direct = trip(car, start + 3 * day, 100, 8, "ECU_RATE")
+    for trip_id in (trained, direct):
+        rec = detail(trip_id)
+        response = client.put(
+            f"/api/v1/trips/{trip_id}/fuel-log",
+            json={
+                "startAt": rec["startAt"],
+                "endAt": rec["endAt"],
+                "litres": 6,
+            },
+        )
+        assert response.status_code == 200, response.text
+    assert detail(direct)["fuelEstimate"]["litres"] == 8
+    assert detail(other)["fuelEstimate"]["source"] == "TRIP_LOG_DISTANCE"
+    assert detail(other)["fuelEstimate"]["litres"] == 3
+    assert detail(other)["fuelEstimate"]["calibrationTripCount"] == 2
+    tenant = client.get("/api/v1/auth/me").json()["tenantId"]
+    with transaction(tenant) as db:
+        db.get(Trip, trained).end_at -= 60
+    assert detail(trained)["fuelEstimate"]["loggedLitres"] is None
+    assert detail(other)["fuelEstimate"]["calibrationTripCount"] == 1
+
+
+def test_full_tank_can_calibrate_pressure_model_without_entered_displacement(fuel_data):
+    start, day, vehicle, purchase, trip, detail, calibration = fuel_data
+    car = vehicle("Pressure-only petrol")
+    purchase(car, start, 1000, 30, 60)
+    trip(car, start + day, 180, density=10)
+    trip(car, start + 2 * day, 20, 2, "ECU_RATE")
+    purchase(car, start + 4 * day, 1200, 15, 30)
+    result = detail(trip(car, start + 5 * day, 50, density=2.5))["fuelEstimate"]
+    assert result["source"] == "CALIBRATED_SPEED_DENSITY"
+    assert result["litres"] == pytest.approx((15 - 2) / 10 * 2.5)
+    assert result["calibration"]["speedDensityIntervalCount"] == 1
+    assert calibration(car)["speedDensityIntervalCount"] == 1

@@ -6,6 +6,14 @@ class ElmDecoderTest {
  private fun report(vararg replies:Pair<String,String>)=JSONObject().also{p->replies.forEach{(command,reply)->ElmDecoder.profile(reply,command,p)}}
  private fun list(p:JSONObject,key:String)=p.getJSONArray(key).let{a->(0 until a.length()).map{a.get(it)}}
 
+ @Test fun pressureAndTemperatureArePolledOnCarsWithoutDirectFuelReadings(){
+  val supported=setOf("0C","0D","05","06","07","0B","0F","11","04")
+  assertEquals(listOf("0D","0C","0B","0F"),(0..3).map{ElmDecoder.nextPoll(supported,it)})
+  assertEquals(Triple("INTAKE_PRESSURE",50.0,"kPa"),ElmDecoder.decode("41 0B 32","010B").single())
+  assertEquals(Triple("INTAKE_TEMP",25.0,"degC"),ElmDecoder.decode("41 0F 41","010F").single())
+  assertEquals("5E",ElmDecoder.nextPoll(supported+"5E",2))
+ }
+
  @Test fun vinFromCanMultiFrame(){
   val p=report("0902" to "014\r0: 49 02 01 4A 54 44\r1: 4B 42 32 30 55 34 30\r2: 33 31 32 33 34 35 36\r\r")
   assertEquals("JTDKB20U403123456",p.getString("vin"))

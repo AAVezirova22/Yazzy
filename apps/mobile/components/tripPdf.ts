@@ -75,7 +75,8 @@ export function buildTripHtml({trip,vehicleName,series,mapImageBase64}:TripRepor
  const metricRows=Object.entries(m).filter(([k,v])=>k!=='route'&&k!=='drivingEvents'&&(v===null||['string','number','boolean'].includes(typeof v))).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v===null?'—':typeof v==='number'?Number(v.toFixed(4)):v)}</td></tr>`).join('');
  const eventRows=events.map(e=>`<tr><td>${esc(t(e.type==='HARD_BRAKING'?'Hard braking':'Hard acceleration'))}</td><td>${esc(clock(e.time))}</td><td>${n(e.fromKmh,0)} → ${esc(kmh(e.toKmh))}</td><td>${esc(t('{n} s',{n:n(e.durationSeconds,1)}))}</td><td>${n(e.peakMetresPerSecond2,1)} m/s²</td><td>${e.latitude!=null?`${e.latitude.toFixed(5)}, ${e.longitude.toFixed(5)}`:esc(t('no GPS fix nearby'))}</td></tr>`).join('');
  const map=mapImageBase64?`<img class="map" src="data:image/png;base64,${mapImageBase64}"/>`:sketch(route,events);
- const coverage=t('Distance coverage {d}% · fuel coverage {f}% · location coverage {l}%.',{d:n((m.distanceCoverage||0)*100,0),f:n((m.fuelCoverage||0)*100,0),l:n((m.locationCoverage||0)*100,0)});
+ const fuelCoverage=(fuel?.source?fuel.coverage:undefined)??m.fuelCoverage??0;
+ const coverage=t('Distance coverage {d}% · fuel coverage {f}% · location coverage {l}%.',{d:n((m.distanceCoverage||0)*100,0),f:n(fuelCoverage*100,0),l:n((m.locationCoverage||0)*100,0)});
  return `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>
   @page{margin:16mm 14mm}*{box-sizing:border-box}body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#161b22;font-size:11px;line-height:1.45}
   h1{font-size:22px;margin:0}h2{font-size:14px;margin:20px 0 8px;border-bottom:2px solid #e3e8ee;padding-bottom:3px;break-after:avoid}h3{break-after:avoid}tr{break-inside:avoid}h3{font-size:11px;margin:10px 0 3px}
@@ -93,7 +94,7 @@ export function buildTripHtml({trip,vehicleName,series,mapImageBase64}:TripRepor
   ${tile(t('Fuel used'),litres==null?'—':(estimated?'≈ ':'')+t('{n} L',{n:n(litres,2)}),fuelSourceLabel(source)??words(source))}${tile(t('Consumption'),rate==null?'—':t('{n} L/100 km',{n:n(rate,1)}))}${tile(t('Hard braking'),String(braking))}${tile(t('Hard acceleration'),String(events.length-braking))}
   ${cost?tile(t('Estimated fuel cost'),cost,fuelPriceCaption(fuel?.price??null)??''):''}
  </div>
- ${litres==null&&source==='UNAVAILABLE'?`<p class="muted">${esc(t('Fuel is unavailable: this car reports neither its fuel rate nor, for a petrol engine, its air flow and fuel trims, so nothing is estimated.'))}</p>`:''}
+ ${litres==null&&source==='UNAVAILABLE'?`<p class="muted">${esc(t('There is not enough fuel data or calibrated distance for this trip.'))}</p>`:''}
  <p class="muted">${m.endReason?esc(t('Trip ended: {reason}.',{reason:words(m.endReason)}))+' ':''}${esc(coverage)}</p>
  <h2>${esc(t('Route'))}</h2>${route.length?map:`<p class="muted">${esc(t('No GPS position was recorded for this trip.'))}</p>`}
  ${route.length?`<p class="muted">${esc(t('Green: start, blue: last position, red: hard braking, orange: hard acceleration.'))}</p>`:''}

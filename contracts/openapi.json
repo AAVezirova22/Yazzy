@@ -434,6 +434,11 @@
             "title": "Mafintervalcount",
             "type": "integer"
           },
+          "speedDensityIntervalCount": {
+            "default": 0,
+            "title": "Speeddensityintervalcount",
+            "type": "integer"
+          },
           "toAt": {
             "title": "Toat",
             "type": "number"
@@ -1312,6 +1317,11 @@
               }
             ]
           },
+          "calibrationTripCount": {
+            "default": 0,
+            "title": "Calibrationtripcount",
+            "type": "integer"
+          },
           "cost": {
             "anyOf": [
               {
@@ -1322,6 +1332,11 @@
               }
             ],
             "title": "Cost"
+          },
+          "coverage": {
+            "default": 0,
+            "title": "Coverage",
+            "type": "number"
           },
           "litres": {
             "anyOf": [
@@ -1345,6 +1360,17 @@
             ],
             "title": "Litresper100Km"
           },
+          "loggedLitres": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loggedlitres"
+          },
           "price": {
             "anyOf": [
               {
@@ -1361,9 +1387,13 @@
                 "enum": [
                   "VALIDATED_COUNTER",
                   "ECU_RATE",
+                  "TRIP_LOG",
                   "MAF_ESTIMATE_PETROL",
                   "CALIBRATED_MAF",
-                  "TANK_TO_TANK_DISTANCE"
+                  "SPEED_DENSITY_PETROL",
+                  "CALIBRATED_SPEED_DENSITY",
+                  "TANK_TO_TANK_DISTANCE",
+                  "TRIP_LOG_DISTANCE"
                 ],
                 "type": "string"
               },
@@ -1383,6 +1413,32 @@
           "cost"
         ],
         "title": "TripFuelEstimate",
+        "type": "object"
+      },
+      "TripFuelLogInput": {
+        "additionalProperties": false,
+        "properties": {
+          "endAt": {
+            "title": "Endat",
+            "type": "number"
+          },
+          "litres": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 500.0,
+            "title": "Litres",
+            "type": "number"
+          },
+          "startAt": {
+            "title": "Startat",
+            "type": "number"
+          }
+        },
+        "required": [
+          "litres",
+          "startAt",
+          "endAt"
+        ],
+        "title": "TripFuelLogInput",
         "type": "object"
       },
       "TripView": {
@@ -1528,6 +1584,19 @@
       "VehicleInput": {
         "additionalProperties": false,
         "properties": {
+          "engineDisplacementCc": {
+            "anyOf": [
+              {
+                "maximum": 12000.0,
+                "minimum": 200.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enginedisplacementcc"
+          },
           "fuelType": {
             "default": "PETROL",
             "enum": [
@@ -1612,6 +1681,19 @@
               }
             ],
             "title": "Archived"
+          },
+          "engineDisplacementCc": {
+            "anyOf": [
+              {
+                "maximum": 12000.0,
+                "minimum": 200.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enginedisplacementcc"
           },
           "name": {
             "anyOf": [
@@ -3430,6 +3512,85 @@
         "summary": "Corrections"
       }
     },
+    "/api/v1/trips/{trip_id}/fuel-log": {
+      "delete": {
+        "operationId": "delete_trip_fuel_api_v1_trips__trip_id__fuel_log_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Trip Fuel"
+      },
+      "put": {
+        "operationId": "save_trip_fuel_api_v1_trips__trip_id__fuel_log_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripFuelLogInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Trip Fuel"
+      }
+    },
     "/api/v1/vehicles": {
       "get": {
         "operationId": "list_vehicles_api_v1_vehicles_get",
@@ -4198,6 +4359,16 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "completed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Completed",
+              "type": "boolean"
             }
           }
         ],

@@ -6,12 +6,14 @@ from dataclasses import dataclass
 from statistics import median
 from typing import Any
 
-CALCULATION_VERSION = "trip-fuel-v2"
+CALCULATION_VERSION = "trip-fuel-v3"
 # A petrol engine in closed loop burns 1 g of fuel per 14.7 g of air; petrol weighs about 745 g/L.
 PETROL_AIR_FUEL_RATIO = 14.7
 PETROL_GRAMS_PER_LITRE = 745.0
 # Combined short and long fuel trim beyond this is a fault or a bad reading, not a correction.
 MAX_FUEL_TRIM = 25.0
+AIR_GAS_CONSTANT = 0.28705  # kPa·L/(g·K)
+DEFAULT_VOLUMETRIC_EFFICIENCY = 0.85
 # Share of a trip that fuel and distance must both cover for L/100 km. Polling every signal in
 # turn leaves a few seconds uncovered at each end of a trip, so demanding 99% hid most trips.
 EFFICIENCY_COVERAGE = 0.9
@@ -130,20 +132,67 @@ def latest(points, t, max_age=MAX_GAP):
     return points[i][1] if i >= 0 and t - points[i][0] <= max_age else None
 
 
+def petrol_rate(grams_per_second, t, short, long):
+    trim = (latest(short, t) or 0) + (latest(long, t) or 0)
+    trim = max(-MAX_FUEL_TRIM, min(MAX_FUEL_TRIM, trim))
+    return (
+        3600
+        * grams_per_second
+        / (PETROL_AIR_FUEL_RATIO * PETROL_GRAMS_PER_LITRE)
+        * (1 + trim / 100)
+    )
+
+
 def petrol_rate_from_air(observations):
     """Litres per hour from mass air flow, as the engine itself meters fuel: air / 14.7, corrected by
     the fuel trims (the ECU's own adjustment of that mixture, in percent)."""
     short = series(observations, "SHORT_FUEL_TRIM")
     long = series(observations, "LONG_FUEL_TRIM")
-    rates = []
-    for t, grams_per_second in series(observations, "MAF"):
-        trim = (latest(short, t) or 0) + (latest(long, t) or 0)
-        trim = max(-MAX_FUEL_TRIM, min(MAX_FUEL_TRIM, trim))
-        litres_per_hour = (
-            3600 * grams_per_second / (PETROL_AIR_FUEL_RATIO * PETROL_GRAMS_PER_LITRE)
-        ) * (1 + trim / 100)
-        rates.append((t, litres_per_hour))
-    return rates
+    return [(t, petrol_rate(air, t, short, long)) for t, air in series(observations, "MAF")]
+
+
+def rpm_at(points, t):
+    """Align the asynchronous RPM and MAP polls without spanning a recording gap."""
+    i = bisect_right(points, (t, math.inf))
+    before = points[i - 1] if i else None
+    after = points[i] if i < len(points) else None
+    if before and after and after[0] - before[0] <= MAX_GAP:
+        return before[1] + (after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])
+    nearest = min(filter(None, (before, after)), key=lambda p: abs(p[0] - t), default=None)
+    return nearest[1] if nearest and abs(nearest[0] - t) <= 5 else None
+
+
+def speed_density(observations, start, end):
+    """Integrate petrol use per litre of displacement. The vehicle profile or calibration
+    supplies displacement later, so editing it also updates estimates for recorded trips."""
+    pressures = series(observations, "INTAKE_PRESSURE")
+    rpms = series(observations, "ENGINE_RPM")
+    if not pressures or not rpms:
+        return None, 0
+    intake = series(observations, "INTAKE_TEMP")
+    ambient = series(observations, "AMBIENT_TEMP")
+    short = series(observations, "SHORT_FUEL_TRIM")
+    long = series(observations, "LONG_FUEL_TRIM")
+    rates = {t: 0.0 for t, rpm in rpms if rpm == 0}
+    for t, pressure in pressures:
+        rpm = rpm_at(rpms, t)
+        if rpm == 0:
+            rates[t] = 0.0
+            continue
+        temp = latest(intake, t, 60)
+        if temp is None:
+            temp = latest(ambient, t, 60)
+        if pressure <= 0 or rpm is None or temp is None:
+            continue
+        # A four-stroke engine fills its displacement once per two revolutions.
+        air = (
+            pressure
+            * rpm
+            * DEFAULT_VOLUMETRIC_EFFICIENCY
+            / (120 * AIR_GAS_CONSTANT * (temp + 273.15))
+        )
+        rates[t] = petrol_rate(air, t, short, long)
+    return integrate(sorted(rates.items()), start, end)
 
 
 def air_estimate_allowed(observations, capabilities, fuel_type):
@@ -236,7 +285,14 @@ def metrics(observations, start, end, capabilities=None, fuel_type=None):
                 "MAF_ESTIMATE_PETROL",
                 estimated,
             )
-    rpms = dict(series(observations, "ENGINE_RPM"))
+    density, density_time = (
+        speed_density(observations, start, end)
+        if fuel_type == "PETROL"
+        and fuel_method not in {"VALIDATED_COUNTER", "ECU_RATE"}
+        and (not duration or fuel_time / duration < EFFICIENCY_COVERAGE)
+        else (None, 0)
+    )
+    rpms = series(observations, "ENGINE_RPM")
     moving = idle = engine_off = 0.0
     idle_fuel = 0.0
     idle_fuel_covered = 0.0
@@ -248,8 +304,7 @@ def metrics(observations, start, end, capabilities=None, fuel_type=None):
         if speed > 1 or nspeed > 1:
             moving += seconds
         else:
-            rpm_points = [(rt, rv) for rt, rv in rpms.items() if 0 <= t - rt <= MAX_GAP]
-            rpm = max(rpm_points, default=(0, None))[1]
+            rpm = latest(rpms, t)
             if rpm is not None and rpm > 0:
                 idle += seconds
                 amount, covered = integrate(fuel_rates, lo, hi)
@@ -269,6 +324,8 @@ def metrics(observations, start, end, capabilities=None, fuel_type=None):
         "fuelLitres": fuel,
         "fuelMethod": fuel_method,
         "fuelCoverage": min(1, fuel_time / duration) if duration else 0,
+        "speedDensityLitresPerLitre": density,
+        "speedDensityCoverage": min(1, density_time / duration) if duration else 0,
         "durationSeconds": duration,
         "coveredFuelSeconds": fuel_time,
         "coveredDistanceSeconds": dist_time,

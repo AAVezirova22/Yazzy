@@ -150,10 +150,10 @@ export default function App(){
    setTimeout(()=>{void refresh(true);},45000);return true;
   }catch(e){if(!quiet)Alert.alert('Yazzy',(e as Error).message);return false;}
  },[]);
- // Once per car after this update: recover the drives whose trips were never built.
+ // Rebuild recent saved telemetry once per car so the new fuel model can use older MAP readings.
  useEffect(()=>{
   if(!mode||!selected)return;
-  SecureStore.getItemAsync('yazzy-rebuilt-v2').then(async v=>{const done:string[]=JSON.parse(v||'[]');if(done.includes(selected))return;if(await rebuild(true))await SecureStore.setItemAsync('yazzy-rebuilt-v2',JSON.stringify([...done,selected]));}).catch(()=>{});
+  SecureStore.getItemAsync('yazzy-rebuilt-v3').then(async v=>{const done:string[]=JSON.parse(v||'[]');if(done.includes(selected)||selectedRef.current!==selected)return;if(await rebuild(true))await SecureStore.setItemAsync('yazzy-rebuilt-v3',JSON.stringify([...done,selected]));}).catch(()=>{});
  },[mode,session,selected]);
  const rebuildNow=useCallback(()=>{void rebuild(false);},[rebuild]);
  const pullToRefresh=useCallback(()=>{setPulling(true);loadGarage().then(()=>refresh(true)).finally(()=>setPulling(false));},[loadGarage,refresh]);
@@ -471,7 +471,15 @@ export default function App(){
 
   {vehicle?<FuelScreen key={session+'-'+vehicle.id} open={fuelOpen} vehicleId={vehicle.id} vehicleName={vehicle.name}
    odometerKm={carInfo.odometerKm??vehicle.odometerKm} canAdd={canAddFuel}
-   canCalibrate={vehicle.powertrain!=='EV'&&vehicle.fuelType!=='ELECTRIC'} onClose={closeFuel} onPurchaseSaved={()=>{void refresh(true);}}/>:null}
+   canCalibrate={vehicle.powertrain!=='EV'&&vehicle.fuelType!=='ELECTRIC'}
+   canLog={canAddFuel&&vehicle.origin==='REAL'&&vehicle.powertrain!=='EV'&&vehicle.fuelType!=='ELECTRIC'}
+   engineCc={vehicle.engineDisplacementCc}
+   onSetEngineCc={canAddFuel&&vehicle.fuelType==='PETROL'&&vehicle.powertrain!=='EV'?cc=>updateVehicle(vehicle.id,{engineDisplacementCc:cc}):undefined}
+   onClose={closeFuel} onDataChanged={()=>{void (async()=>{
+    const pending=inflight.current;
+    if(pending&&pending.id===vehicle.id)await pending.done;
+    if(selectedRef.current===vehicle.id)await refresh(true);
+   })();}}/>:null}
 
   <Welcome open={welcome&&!locked} name={server.account?.name} onClose={closeWelcome} onConnect={()=>{closeWelcome();go('Connect');}}/>
 

@@ -22,6 +22,7 @@ from yazzy.infrastructure.models import (
     Revision,
     Sample,
     Trip,
+    TripFuelLog,
     Vehicle,
     WorkOrder,
 )
@@ -49,6 +50,7 @@ def erase_vehicle(db, ctx, vehicle_id):
         Trip,
         Revision,
         FuelEntry,
+        TripFuelLog,
         Finding,
         Baseline,
         Maintenance,
@@ -76,6 +78,7 @@ def erase_vehicle(db, ctx, vehicle_id):
     )
     v.name, v.make, v.model, v.capabilities, v.odometer_km = "Erased vehicle", "", "", {}, None
     v.year, v.service_due_at, v.service_due_km = None, None, None
+    v.engine_displacement_cc = None
     # Plate, VIN, inspection and insurance dates, fine summaries and the last parked position live here.
     v.documents, v.profile = None, None
     audit(db, ctx, "VEHICLE_DATA_ERASED", v.id)

@@ -6,6 +6,22 @@ import org.json.JSONObject
 object ElmDecoder {
  val pids=listOf("0C","0D","05","06","07","0B","0F","10","11","04","2F","42","46","5E","5B","5C","0E","33","0A","23","1F")
  val fastPids=listOf("0D","0C")
+ /** Mirrors iOS. Prioritize MAP and temperature when the car has no fuel rate or MAF PID. */
+ fun nextPoll(supported:Set<String>,index:Int):String? {
+  val fuel=listOf("5E","10").filter{it in supported}
+  val density=fuel.isEmpty()&&"0B" in supported&&"0C" in supported
+  val fast=fastPids.filter{it in supported}+fuel+(if(density)listOf("0B") else emptyList())
+  val temperature=if(density)listOf("0F","46").firstOrNull{it in supported} else null
+  val priority=listOfNotNull(temperature)+listOf("06","07").filter{it in supported}
+  val others=pids.filter{it in supported&&it !in fast&&it !in priority}
+  val cycle=fast.size+1
+  val slot=index%cycle
+  val k=index/cycle
+  if(slot<fast.size)return fast[slot]
+  if(priority.isNotEmpty()&&(k%2==0||others.isEmpty()))return priority[(if(others.isEmpty())k else k/2)%priority.size]
+  if(others.isNotEmpty())return others[(if(priority.isEmpty())k else k/2)%others.size]
+  return fast.firstOrNull()
+ }
  val setup=listOf("ATZ","ATE0","ATL0","ATS1","ATH0","ATSP0","0100","0120","0140","0160","0180","01A0")
  /** Mode 01 PIDs that describe the car rather than the moment: monitor status, fuel type, OBD standard, distances, odometer. */
  val infoPids=listOf("01","51","1C","21","30","31","4D","4E","A6")

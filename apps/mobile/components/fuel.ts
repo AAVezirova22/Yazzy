@@ -6,14 +6,22 @@ export type FuelPurchaseInput=components['schemas']['FuelInput'];
 export type FuelPurchase=FuelPurchaseInput&{id:string};
 export type TripFuelEstimate=components['schemas']['TripFuelEstimate'];
 export type FuelCalibration=components['schemas']['FuelCalibration'];
-export type FuelReport={fuelLitres:number|null;litresPer100Km:number|null;fuelCoverage:number;purchasedLitres:number;tripCount:number};
+export type TripView=components['schemas']['TripView'];
+export type TripFuelLogInput=components['schemas']['TripFuelLogInput'];
+export type FuelReport={fuelLitres:number|null;litresPer100Km:number|null;fuelCoverage:number;purchasedLitres:number;tripCount:number;includesEstimates?:boolean};
 export type FuelPeriod='4w'|'12w'|'6m';
 export type FuelWindow={from:number;to:number};
 
 const fuelSources={
  VALIDATED_COUNTER:'Validated fuel counter',ECU_RATE:'Fuel rate reported by the car',MAF_ESTIMATE_PETROL:'Estimated from air flow',
- CALIBRATED_MAF:'Airflow estimate calibrated against full tanks',TANK_TO_TANK_DISTANCE:'Trip distance × this car’s tank average',
+ TRIP_LOG:'Measured fuel from your trip log',CALIBRATED_MAF:'Calibrated airflow estimate',
+ SPEED_DENSITY_PETROL:'Estimated from intake pressure and RPM',
+ CALIBRATED_SPEED_DENSITY:'Calibrated intake pressure and RPM estimate',
+ TANK_TO_TANK_DISTANCE:'Trip distance × this car’s tank average',
+ TRIP_LOG_DISTANCE:'Distance estimate based on this car’s fuel logs',
 } as const;
+
+const measured=new Set(['ECU_RATE','VALIDATED_COUNTER','TRIP_LOG']);
 
 export function fuelSourceLabel(source?:string|null){
  return source&&source in fuelSources?t(fuelSources[source as keyof typeof fuelSources]):null;
@@ -29,7 +37,7 @@ export function tripFuelReadout(metrics?:{fuelLitres?:number|null;litresPer100Km
  return {
   litres:estimate?.litres??metrics?.fuelLitres??null,
   rate:estimate?.litres!=null?estimate.litresPer100Km:metrics?.litresPer100Km??null,
-  estimated:source==='MAF_ESTIMATE_PETROL'||source==='CALIBRATED_MAF'||source==='TANK_TO_TANK_DISTANCE',
+  estimated:!!source&&source in fuelSources&&!measured.has(source),
   source,
  };
 }

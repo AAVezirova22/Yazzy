@@ -1,9 +1,10 @@
 import {useEffect,useState} from 'react';
-import {ActivityIndicator,Pressable,RefreshControl,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {FuelPurchaseForm} from './FuelPurchaseForm';
-import {fuelReportPath,fuelWindows,type FuelCalibration,type FuelPeriod,type FuelPurchase,type FuelPurchaseInput,type FuelReport,type FuelWindow} from './fuel';
+import {fuelReportPath,fuelWindows,purchaseNumber,type FuelCalibration,type FuelPeriod,type FuelPurchase,type FuelPurchaseInput,type FuelReport,type FuelWindow} from './fuel';
+import {TripFuelLogForm} from './TripFuelLogForm';
 import {Button,Group,ListRow,Notice,RoundButton,Section,Segment,Tile} from './kit';
 import {LightSurface} from './LightSurface';
 import {locale,t} from './i18n';
@@ -13,7 +14,7 @@ import {BackModal,iosSwipeBack} from './SwipeBack';
 import {c,F,radius,type,ui} from './theme';
 
 type Props={open:boolean;vehicleId:string;vehicleName:string;odometerKm?:number|null;canAdd:boolean;canCalibrate?:boolean;
- onClose:()=>void;onPurchaseSaved?:()=>void};
+ canLog:boolean;engineCc?:number|null;onSetEngineCc?:(cc:number|null)=>Promise<void>;onClose:()=>void;onDataChanged:()=>void};
 type Trends={period:FuelPeriod;summary:FuelReport;reports:FuelReport[];windows:FuelWindow[]};
 const PURCHASE_PAGE=12;
 const decimal=(n:number|null,digits=1)=>n===null?'—':n.toLocaleString(locale(),{maximumFractionDigits:digits,minimumFractionDigits:digits===1?1:0});
@@ -21,12 +22,13 @@ const coverage=(report:FuelReport)=>report.tripCount>0?`${Math.round(report.fuel
 const shortDate=(at:number)=>new Date(at*1000).toLocaleDateString(locale(),{day:'numeric',month:'short'});
 const dateRange=({from,to}:FuelWindow)=>`${shortDate(from)} – ${shortDate(to-1)}`;
 
-export function FuelScreen({open,vehicleId,vehicleName,odometerKm,canAdd,canCalibrate=true,onClose,onPurchaseSaved}:Props){
+export function FuelScreen({open,vehicleId,vehicleName,odometerKm,canAdd,canCalibrate=true,canLog,engineCc,onSetEngineCc,onClose,onDataChanged}:Props){
  const insets=useSafeAreaInsets(),vehiclePath=`/vehicles/${encodeURIComponent(vehicleId)}`,pendingKey=`fuel-pending-${vehicleId}`;
  const [period,setPeriod]=useState<FuelPeriod>('4w'),[trends,setTrends]=useState<Trends|null>(null),[trendError,setTrendError]=useState(false);
  const [purchases,setPurchases]=useState<FuelPurchase[]|null>(null),[purchaseError,setPurchaseError]=useState(false),[shown,setShown]=useState(PURCHASE_PAGE);
  const [pending,setPending]=useState<FuelPurchaseInput|null|undefined>(undefined),[adding,setAdding]=useState(false),[saving,setSaving]=useState(false);
- const [revision,setRevision]=useState(0),[savingNotice,setSavingNotice]=useState(false),[pulling,setPulling]=useState(false);
+ const [revision,setRevision]=useState(0),[savingNotice,setSavingNotice]=useState(''),[pulling,setPulling]=useState(false);
+ const [logging,setLogging]=useState(false);
  const [trendBusy,setTrendBusy]=useState(true),[historyBusy,setHistoryBusy]=useState(true),[point,setPoint]=useState<number|null>(null);
  const [calibration,setCalibration]=useState<FuelCalibration|null|undefined>(undefined),[calibrationError,setCalibrationError]=useState(false);
  const activeTrends=trends?.period===period?trends:null;
@@ -74,7 +76,8 @@ export function FuelScreen({open,vehicleId,vehicleName,odometerKm,canAdd,canCali
  function back(){
   if(saving)return;
   if(adding){setAdding(false);return;}
-  setSavingNotice(false);setShown(PURCHASE_PAGE);onClose();
+  if(logging){setLogging(false);return;}
+  setSavingNotice('');setShown(PURCHASE_PAGE);onClose();
  }
  async function save(purchase:FuelPurchaseInput){
   setPending(purchase);
@@ -93,13 +96,15 @@ export function FuelScreen({open,vehicleId,vehicleName,odometerKm,canAdd,canCali
   }
   await writeCache(pendingKey,null);setPending(null);
   setPurchases(entries=>[saved,...(entries??[]).filter(entry=>entry.id!==saved.id)].sort((a,b)=>b.observedAt-a.observedAt));
-  setSavingNotice(true);setAdding(false);reload();onPurchaseSaved?.();
+  setSavingNotice('Fuel purchase saved.');setAdding(false);reload();onDataChanged();
  }
 
  return <BackModal visible={open} animationType="slide" onRequestClose={back} swipeEnabled={!saving}>
   <StatusBar style="dark"/>
   {open&&adding?<FuelPurchaseForm vehicleName={vehicleName} odometerKm={odometerKm} currency={purchases?.[0]?.currency??'EUR'}
    pending={pending??null} onBack={back} onSave={save} busy={saving} onSavingChange={setSaving}/>:
+   open&&logging?<TripFuelLogForm vehiclePath={vehiclePath} vehicleName={vehicleName} busy={saving} onBusy={setSaving} onBack={back}
+    onSaved={removed=>{setLogging(false);setSavingNotice(removed?'Trip fuel log removed.':'Trip fuel log saved.');reload();onDataChanged();}}/>:
    <ScrollView style={s.page} contentContainerStyle={{padding:16,paddingTop:insets.top+10,paddingBottom:insets.bottom+32}}
     refreshControl={<RefreshControl refreshing={pulling} onRefresh={()=>{setPulling(true);reload();}} tintColor={c.blue} colors={[c.blue]}/> }>
     <View style={s.header}>
@@ -111,14 +116,18 @@ export function FuelScreen({open,vehicleId,vehicleName,odometerKm,canAdd,canCali
      {iosSwipeBack?<Button kind="light" title={t('Back')} onPress={back} style={s.backAction}/>:null}
     </View>
     {canAdd?<Button title={t(pending?'Resume fuel purchase':'Add fuel purchase')} icon="add" disabled={pending===undefined} style={s.add}
-     onPress={()=>{setSavingNotice(false);setAdding(true);}}/>:null}
-    {savingNotice?<View accessibilityLiveRegion="polite" style={s.notice}><Notice tone="ok">{t('Fuel purchase saved.')}</Notice></View>:null}
+     onPress={()=>{setSavingNotice('');setAdding(true);}}/>:null}
+    {canLog?<Button title={t('Log trip fuel')} kind="light" icon="water-outline" style={s.add}
+     onPress={()=>{setSavingNotice('');setLogging(true);}}/>:null}
+    {savingNotice?<View accessibilityLiveRegion="polite" style={s.notice}><Notice tone="ok">{t(savingNotice)}</Notice></View>:null}
     <Section title={t('Trends')}/>
     <View style={s.period}><Segment items={[["4w",t('4 weeks')],['12w',t('12 weeks')],['6m',t('6 months')]]} value={period}
      onChange={value=>{setPoint(null);setPeriod(value as FuelPeriod);}}/></View>
     {trendError?<View style={s.notice}><Notice tone="warn">{t('Could not load fuel trends. Pull down to refresh.')}</Notice></View>:null}
     {activeTrends?<FuelTrends data={activeTrends} selectedPoint={point} onSelect={setPoint}/>:
      !trendError?<ActivityIndicator accessibilityLabel={t('Loading fuel trends')} color={c.blue} style={s.loading}/>:null}
+    {onSetEngineCc?<EngineDisplacement cc={engineCc??null} busy={saving} onBusy={setSaving}
+     onSave={async cc=>{await onSetEngineCc(cc);setSavingNotice('Engine displacement saved.');reload();onDataChanged();}}/>:null}
     {canCalibrate&&calibration!==undefined?<TankCalibration calibration={calibration}/>:null}
     {canCalibrate&&calibrationError?<View style={s.notice}><Notice tone="warn">{t('Could not load tank calibration. Pull down to refresh.')}</Notice></View>:null}
     <Section title={t('Purchase history')}/>
@@ -132,6 +141,32 @@ export function FuelScreen({open,vehicleId,vehicleName,odometerKm,canAdd,canCali
  </BackModal>;
 }
 
+function EngineDisplacement({cc,busy,onBusy,onSave}:{cc:number|null;busy:boolean;onBusy:(busy:boolean)=>void;onSave:(cc:number|null)=>Promise<void>}){
+ const [editing,setEditing]=useState(false),[value,setValue]=useState(''),[error,setError]=useState(false);
+ const entered=purchaseNumber(value),valid=!value.trim()||Number.isInteger(entered)&&entered!==null&&entered>=200&&entered<=12000;
+ async function save(){
+  if(busy||!valid)return;
+  onBusy(true);setError(false);
+  try{await onSave(entered);setEditing(false);}
+  catch{setError(true);}
+  finally{onBusy(false);}
+ }
+ return <View style={[ui.card,{gap:8}]}>
+  <Text style={type.overline}>{t('Engine displacement')}</Text>
+  <Text style={ui.body}>{t('For petrol cars without a fuel reading, engine displacement helps estimate fuel from intake pressure and RPM.')}</Text>
+  {editing?<>
+   <TextInput accessibilityLabel={t('Engine displacement (cm³)')} placeholder={t('Engine displacement (cm³)')}
+    keyboardType="number-pad" value={value} onChangeText={setValue} editable={!busy} maxLength={5} style={ui.input}/>
+   <Text style={ui.caption}>{t('Use the value in cm³ from the registration document. Leave blank to clear it.')}</Text>
+   {!valid?<Notice tone="warn">{t('Enter a whole number from 200 to 12,000 cm³.')}</Notice>:null}
+   {error?<Notice tone="error">{t('Could not save engine displacement. Try again.')}</Notice>:null}
+   <Button title={t('Save')} disabled={busy||!valid||entered===cc} onPress={()=>{void save();}}/>
+   <Button kind="light" title={t('Cancel')} disabled={busy} onPress={()=>setEditing(false)}/>
+  </>:<Button kind="light" title={cc==null?t('Set engine displacement'):t('Edit {n} cm³',{n:cc})} disabled={busy}
+   onPress={()=>{setValue(cc?.toString()??'');setError(false);setEditing(true);}}/>}
+ </View>;
+}
+
 function TankCalibration({calibration}:{calibration:FuelCalibration|null}){
  return <View style={[ui.card,{gap:8}]}>
   <Text style={type.overline}>{t('Tank-to-tank calibration')}</Text>
@@ -142,6 +177,8 @@ function TankCalibration({calibration}:{calibration:FuelCalibration|null}){
    {calibration.mafFactor!=null?<Text style={ui.caption}>{t('Airflow correction ×{factor} from matched tanks: {n}',{
     factor:decimal(calibration.mafFactor,2),n:calibration.mafIntervalCount,
    })}</Text>:null}
+   {calibration.speedDensityIntervalCount?<Text style={ui.caption}>
+    {t('Intake pressure calibration tanks: {n}',{n:calibration.speedDensityIntervalCount})}</Text>:null}
   </>:<Text style={ui.body}>{t('Log two full tanks at least 100 km apart, plus any partial fills between them.')}</Text>}
  </View>;
 }
@@ -160,7 +197,7 @@ function FuelTrends({data,selectedPoint,onSelect}:{data:Trends;selectedPoint:num
    <LightSurface/>
    <Text style={type.overline}>{t('Average consumption')}</Text>
    <View style={[ui.row,s.efficiency]}>
-    <Text style={type.display} numberOfLines={1} adjustsFontSizeToFit>{decimal(summary.litresPer100Km)}</Text>
+    <Text style={type.display} numberOfLines={1} adjustsFontSizeToFit>{summary.includesEstimates&&summary.litresPer100Km!=null?'≈ ':''}{decimal(summary.litresPer100Km)}</Text>
     <Text style={ui.unit}>{t('L/100 km')}</Text>
    </View>
    <Text style={ui.caption}>{periodLabel}</Text>
@@ -187,7 +224,8 @@ function FuelTrends({data,selectedPoint,onSelect}:{data:Trends;selectedPoint:num
    </View>:null}
   </View>
   <View style={s.tiles}>
-   <Tile style={s.half} icon="water" label={t('Fuel used')} value={decimal(summary.fuelLitres)} unit={t('L')} caption={t('From trip readings')}/>
+   <Tile style={s.half} icon="water" label={t('Fuel used')} value={(summary.includesEstimates&&summary.fuelLitres!=null?'≈ ':'')+decimal(summary.fuelLitres)}
+    unit={t('L')} caption={t('From recorded trips')}/>
    <Tile style={s.half} icon="receipt-outline" label={t('Fuel purchased')} value={decimal(summary.purchasedLitres)} unit={t('L')} caption={t('Logged fill-ups')}/>
   </View>
   <View style={ui.card}>
@@ -195,7 +233,7 @@ function FuelTrends({data,selectedPoint,onSelect}:{data:Trends;selectedPoint:num
    <View style={s.track} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
     <View style={[s.fill,{width:`${Math.max(0,Math.min(1,summary.fuelCoverage))*100}%`}]}/>
    </View>
-   <Text style={ui.caption}>{t('Share of recorded trip time with usable fuel readings.')}</Text>
+   <Text style={ui.caption}>{t('Share of recorded trip time covered by a fuel reading, log or estimate.')}</Text>
   </View>
  </>;
 }
